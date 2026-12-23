@@ -1,0 +1,76 @@
+{
+  "arm": "D",
+  "id": "quiz1",
+  "at": "2026-12-23T09:13:38.567Z",
+  "ms": 5724,
+  "returnedModel": "gpt-6.3-astra",
+  "requestId": "resp_0d4a698c40c526af016b2b90c3980c87d1a70deea152dadd99",
+  "usage": {
+    "input_tokens": 23216,
+    "input_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "cache_write_tokens_details": {
+        "ttl_30m_tokens": 0,
+        "ttl_12h_tokens": 0
+      }
+    },
+    "output_tokens": 1008,
+    "output_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "total_tokens": 24224,
+    "attribution": {
+      "items": {
+        "msg_0d4a698c40c526af016b2b90c39ac887d186b83129a7ea6967": {
+          "input_tokens": 308,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "output_tokens": 0,
+          "content": [
+            {
+              "input_tokens": 308,
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "output_tokens": 0
+            }
+          ]
+        },
+        "msg_0d4a698c40c526af016b2b90c4918087d183d40f833660cbc6": {
+          "input_tokens": 8,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "output_tokens": 1008,
+          "content": [
+            {
+              "input_tokens": 8,
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "output_tokens": 1008
+            }
+          ]
+        }
+      },
+      "request_fields": {
+        "instructions": {
+          "input_tokens": 22900,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "output_tokens": 0
+        }
+      }
+    }
+  },
+  "stop": "completed",
+  "hash": "62950e3e007b50c06c897aac6514a9445c398affe59eb5390ffcecee6ad1339e",
+  "error": "",
+  "input": {
+    "model": "gpt-6.3-astra",
+    "instructions": "生成可直接运行的原生 JavaScript 函数体。宿主提供空的 DOM 元素 root。先创建所有页面控件再绑定事件。禁止输出外层函数、解释、Markdown。禁止联网、导入或访问父页。用户文本只用 textContent 展示。无示例数据，无需 CSS。严格使用需求中的 HTML id 和标签。第一行必须为 root.innerHTML = 开头的完整静态控件模板，之后再查询元素，用户提交后只重绘列表区。示例语法 root.innerHTML = '<div id=\"demo\"></div>'; 不要包裹外层函数。代码简洁完整。仅待办需要持久化，分账和测验不保存。\n待办通过宿主提供的同步通用接口 store 持久化。store.get(key) 返回 JSON 值或 null，store.set(key,value) 接受 JSON 值，另有 store.remove(key)、store.keys()。自己决定键名，不直接访问浏览器存储。",
+    "input": "三道加法题 1+1、2+2、3+3，同时展示，分别用数字输入框 #q1 #q2 #q3。点击 #submit 评分，在 div#score 只显示 得分/3 例如 2/3。按钮 #reset 清空全部输入和得分，可再次交卷。",
+    "max_output_tokens": 4096,
+    "store": false
+  },
+  "raw": "root.innerHTML = '<div><label for=\"q1\">1+1=</label><input type=\"number\" id=\"q1\"></div><div><label for=\"q2\">2+2=</label><input type=\"number\" id=\"q2\"></div><div><label for=\"q3\">3+3=</label><input type=\"number\" id=\"q3\"></div><button type=\"button\" id=\"submit\">交卷</button><button type=\"button\" id=\"reset\">重置</button><div id=\"score\"></div>';\nconst inputs = ['q1', 'q2', 'q3'].map(id => root.querySelector('#' + id));\nconst answers = [2, 4, 6];\nconst score = root.querySelector('#score');\n\nroot.querySelector('#submit').addEventListener('click', () => {\n  const total = inputs.filter((input, i) => input.valueAsNumber === answers[i]).length;\n  score.textContent = total + '/3';\n});\n\nroot.querySelector('#reset').addEventListener('click', () => {\n  inputs.forEach(input => input.value = '');\n  score.textContent = '';\n});",
+  "code": "root.innerHTML = '<div><label for=\"q1\">1+1=</label><input type=\"number\" id=\"q1\"></div><div><label for=\"q2\">2+2=</label><input type=\"number\" id=\"q2\"></div><div><label for=\"q3\">3+3=</label><input type=\"number\" id=\"q3\"></div><button type=\"button\" id=\"submit\">交卷</button><button type=\"button\" id=\"reset\">重置</button><div id=\"score\"></div>';\nconst inputs = ['q1', 'q2', 'q3'].map(id => root.querySelector('#' + id));\nconst answers = [2, 4, 6];\nconst score = root.querySelector('#score');\n\nroot.querySelector('#submit').addEventListener('click', () => {\n  const total = inputs.filter((input, i) => input.valueAsNumber === answers[i]).length;\n  score.textContent = total + '/3';\n});\n\nroot.querySelector('#reset').addEventListener('click', () => {\n  inputs.forEach(input => input.value = '');\n  score.textContent = '';\n});"
+}

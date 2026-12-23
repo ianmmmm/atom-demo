@@ -1,0 +1,33 @@
+{
+  "id": "quiz3",
+  "created": "2026-12-23T08:50:06.113599Z",
+  "model": "qwen3:4b-instruct-2507-q4_K_M",
+  "stop": "stop",
+  "inTokens": 229,
+  "outTokens": 182,
+  "ms": 6617,
+  "sha256": "8a53c4fb898764ef3c63743e5d39abbce9dd8542c39db7774e762fb50dcb93a3",
+  "error": "",
+  "request": {
+    "model": "qwen3:4b-instruct-2507-q4_K_M",
+    "stream": false,
+    "messages": [
+      {
+        "role": "system",
+        "content": "You are a frontend app generator. Return ONLY plain JavaScript function BODY, no markdown, no HTML wrapper. It runs once in a browser, inside function(root, initial, save). root is an empty DOM element already mounted. Render real HTML controls inside root. Use vanilla JavaScript only, no imports, network, parent, storage or globals. Do not redeclare parameters. Use document.createElement and/or root.innerHTML. No CSS needed. Keep concise. Use the EXACT HTML ids below. Buttons must be clickable. initial is an array of existing todo records. save(array) synchronously persists the current todo records. Only call save on user edits. Never render user input as HTML. No sample data."
+      },
+      {
+        "role": "user",
+        "content": "三道加法题 1+1、2+2、3+3，同时展示，分别用数字输入框 #q1 #q2 #q3。点击 #submit 评分，在 div#score 只显示 得分/3 例如 2/3。按钮 #reset 清空全部输入和得分，可再次交卷。"
+      }
+    ],
+    "options": {
+      "temperature": 0.55,
+      "seed": 103,
+      "num_ctx": 8192,
+      "num_predict": 2304
+    }
+  },
+  "raw": "document.getElementById('submit').addEventListener('click', function() {\n  const q1 = parseInt(document.getElementById('q1').value) || 0;\n  const q2 = parseInt(document.getElementById('q2').value) || 0;\n  const q3 = parseInt(document.getElementById('q3').value) || 0;\n  const score = (q1 === 1 ? 1 : 0) + (q2 === 2 ? 1 : 0) + (q3 === 3 ? 1 : 0);\n  document.getElementById('score').textContent = score + '/3';\n});\n\ndocument.getElementById('reset').addEventListener('click', function() {\n  document.getElementById('q1').value = '';\n  document.getElementById('q2').value = '';\n  document.getElementById('q3').value = '';\n  document.getElementById('score').textContent = '0/3';\n});",
+  "code": "document.getElementById('submit').addEventListener('click', function() {\n  const q1 = parseInt(document.getElementById('q1').value) || 0;\n  const q2 = parseInt(document.getElementById('q2').value) || 0;\n  const q3 = parseInt(document.getElementById('q3').value) || 0;\n  const score = (q1 === 1 ? 1 : 0) + (q2 === 2 ? 1 : 0) + (q3 === 3 ? 1 : 0);\n  document.getElementById('score').textContent = score + '/3';\n});\n\ndocument.getElementById('reset').addEventListener('click', function() {\n  document.getElementById('q1').value = '';\n  document.getElementById('q2').value = '';\n  document.getElementById('q3').value = '';\n  document.getElementById('score').textContent = '0/3';\n});"
+}

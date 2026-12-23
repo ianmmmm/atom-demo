@@ -1,0 +1,62 @@
+{
+  "goal": "做 AA 分账器，金额保留两位，人数不能为零",
+  "limits": {
+    "total": 6,
+    "day": 6,
+    "inputPerTurn": 65536,
+    "tokens": 417792
+  },
+  "attempts": [
+    {
+      "start": "2026-12-23T13:42:36.034Z",
+      "bytes": 4878,
+      "paired": 0,
+      "responseHash": "e20e1b532fba0358c3d038c5caa07b6670e09ef335487a88adf279ba6dd8404f",
+      "usage": {
+        "input": 26348,
+        "output": 5664,
+        "total": 32012
+      },
+      "tool": "write_candidate",
+      "elapsedMs": 24375
+    }
+  ],
+  "runHash": "090e0e24334c4d8344609195d62363c9527feb1bdda46b8bf078ffa45067fec1",
+  "reason": "exhausted",
+  "detail": "USAGE_LIMIT",
+  "events": [
+    {
+      "seq": 1,
+      "turn": 1,
+      "phase": "deciding",
+      "elapsedMs": 1,
+      "estimatedInput": 4878,
+      "removed": 0
+    },
+    {
+      "seq": 2,
+      "turn": 1,
+      "phase": "deciding",
+      "elapsedMs": 24390,
+      "responseId": "e20e1b532fba0358c3d038c5caa07b6670e09ef335487a88adf279ba6dd8404f",
+      "usage": {
+        "input": 26348,
+        "output": 5664,
+        "total": 32012
+      }
+    },
+    {
+      "seq": 3,
+      "turn": 1,
+      "phase": "ended",
+      "elapsedMs": 24390,
+      "reason": "exhausted"
+    }
+  ],
+  "usage": {
+    "input": 26348,
+    "output": 5664,
+    "total": 32012,
+    "unknown": false
+  }
+}

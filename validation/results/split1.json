@@ -1,0 +1,33 @@
+{
+  "id": "split1",
+  "created": "2026-12-23T08:49:02.708918Z",
+  "model": "qwen3:4b-instruct-2507-q4_K_M",
+  "stop": "stop",
+  "inTokens": 198,
+  "outTokens": 368,
+  "ms": 13454,
+  "sha256": "99022d50c927f6a2e3e93a6fb45dbc6ae7b313f3f8db4238b3f34997a001cb69",
+  "error": "SyntaxError: Function statements require a function name",
+  "request": {
+    "model": "qwen3:4b-instruct-2507-q4_K_M",
+    "stream": false,
+    "messages": [
+      {
+        "role": "system",
+        "content": "You are a frontend app generator. Return ONLY plain JavaScript function BODY, no markdown, no HTML wrapper. It runs once in a browser, inside function(root, initial, save). root is an empty DOM element already mounted. Render real HTML controls inside root. Use vanilla JavaScript only, no imports, network, parent, storage or globals. Do not redeclare parameters. Use document.createElement and/or root.innerHTML. No CSS needed. Keep concise. Use the EXACT HTML ids below. Buttons must be clickable. initial is an array of existing todo records. save(array) synchronously persists the current todo records. Only call save on user edits. Never render user input as HTML. No sample data."
+      },
+      {
+        "role": "user",
+        "content": "AA 分账器。数字输入框总额 #amount 和人数 #people。点击按钮 #calc 更新 div#result，内容仅为每人金额，固定两位小数。人数小于等于0时显示“人数无效”。"
+      }
+    ],
+    "options": {
+      "temperature": 0.55,
+      "seed": 101,
+      "num_ctx": 8192,
+      "num_predict": 2304
+    }
+  },
+  "raw": "function(root, initial, save) {\n  const amountInput = document.createElement('input');\n  amountInput.id = 'amount';\n  amountInput.type = 'number';\n  amountInput.placeholder = '输入总额';\n  amountInput.step = '0.01';\n  amountInput.value = '';\n\n  const peopleInput = document.createElement('input');\n  peopleInput.id = 'people';\n  peopleInput.type = 'number';\n  peopleInput.placeholder = '输入人数';\n  peopleInput.step = '1';\n  peopleInput.value = '';\n\n  const calcButton = document.createElement('button');\n  calcButton.id = 'calc';\n  calcButton.textContent = '计算';\n\n  const resultDiv = document.createElement('div');\n  resultDiv.id = 'result';\n  resultDiv.textContent = '';\n\n  root.innerHTML = `\n    <label>总额：</label>\n    <input id=\"amount\" type=\"number\" step=\"0.01\" placeholder=\"输入总额\">\n    <label>人数：</label>\n    <input id=\"people\" type=\"number\" step=\"1\" placeholder=\"输入人数\">\n    <button id=\"calc\">计算</button>\n    <div id=\"result\"></div>\n  `;\n\n  calcButton.addEventListener('click', () => {\n    const amount = parseFloat(amountInput.value);\n    const people = parseInt(peopleInput.value);\n\n    if (people <= 0) {\n      resultDiv.textContent = '人数无效';\n    } else {\n      const perPerson = (amount / people).toFixed(2);\n      resultDiv.textContent = perPerson;\n    }\n  });\n\n  // Initial values if provided\n  if (initial && initial.length > 0) {\n    amountInput.value = initial[0].amount;\n    peopleInput.value = initial[0].people;\n  }\n}",
+  "code": "function(root, initial, save) {\n  const amountInput = document.createElement('input');\n  amountInput.id = 'amount';\n  amountInput.type = 'number';\n  amountInput.placeholder = '输入总额';\n  amountInput.step = '0.01';\n  amountInput.value = '';\n\n  const peopleInput = document.createElement('input');\n  peopleInput.id = 'people';\n  peopleInput.type = 'number';\n  peopleInput.placeholder = '输入人数';\n  peopleInput.step = '1';\n  peopleInput.value = '';\n\n  const calcButton = document.createElement('button');\n  calcButton.id = 'calc';\n  calcButton.textContent = '计算';\n\n  const resultDiv = document.createElement('div');\n  resultDiv.id = 'result';\n  resultDiv.textContent = '';\n\n  root.innerHTML = `\n    <label>总额：</label>\n    <input id=\"amount\" type=\"number\" step=\"0.01\" placeholder=\"输入总额\">\n    <label>人数：</label>\n    <input id=\"people\" type=\"number\" step=\"1\" placeholder=\"输入人数\">\n    <button id=\"calc\">计算</button>\n    <div id=\"result\"></div>\n  `;\n\n  calcButton.addEventListener('click', () => {\n    const amount = parseFloat(amountInput.value);\n    const people = parseInt(peopleInput.value);\n\n    if (people <= 0) {\n      resultDiv.textContent = '人数无效';\n    } else {\n      const perPerson = (amount / people).toFixed(2);\n      resultDiv.textContent = perPerson;\n    }\n  });\n\n  // Initial values if provided\n  if (initial && initial.length > 0) {\n    amountInput.value = initial[0].amount;\n    peopleInput.value = initial[0].people;\n  }\n}"
+}

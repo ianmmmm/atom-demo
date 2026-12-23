@@ -1,0 +1,176 @@
+> atom-workbench@0.1.0 test:agent
+> npm run build && node --import tsx --test --test-timeout=45000 tests/runtime.test.ts tests/agent-*.test.ts
+
+
+> atom-workbench@0.1.0 build
+> tsc --noEmit && vite build && tsc -p preview
+
+vite v7.3.8 building client environment for production...
+transforming...
+✓ 41 modules transformed.
+rendering chunks...
+computing gzip size...
+../dist/index.html                   0.44 kB │ gzip:  0.31 kB
+../dist/assets/index-CC6PhYDi.css   14.55 kB │ gzip:  4.17 kB
+../dist/assets/index-DpJ7fkEe.js   277.89 kB │ gzip: 89.52 kB
+✓ built in 422ms
+TAP version 13
+# Subtest: AR1 • synthetic one-shot protocol calibration, no execution, no retries or raw logs
+ok 1 - AR1 • synthetic one-shot protocol calibration, no execution, no retries or raw logs
+  ---
+  duration_ms: 2.962417
+  type: 'test'
+  ...
+# Subtest: AR1 • replay measured input overage with synthetic code, stop before dispatch
+ok 2 - AR1 • replay measured input overage with synthetic code, stop before dispatch
+  ---
+  duration_ms: 58.229792
+  type: 'test'
+  ...
+# Subtest: SP-T1/3 • material remains in the user payload in every context combination
+ok 3 - SP-T1/3 • material remains in the user payload in every context combination
+  ---
+  duration_ms: 0.773166
+  type: 'test'
+  ...
+# Subtest: SP-T2 • cost to keep or replace the checked candidate, last turn and no writes left
+ok 4 - SP-T2 • cost to keep or replace the checked candidate, last turn and no writes left
+  ---
+  duration_ms: 12.968959
+  type: 'test'
+  ...
+# Subtest: CXT6/L8 • a source comment grants nothing, invalid raw browser diagnostic stays local
+ok 5 - CXT6/L8 • a source comment grants nothing, invalid raw browser diagnostic stays local
+  ---
+  duration_ms: 9.002833
+  type: 'test'
+  ...
+# Subtest: CXT11 • stop pruning immediately on an exact fit and retain dependent material
+ok 6 - CXT11 • stop pruning immediately on an exact fit and retain dependent material
+  ---
+  duration_ms: 0.274709
+  type: 'test'
+  ...
+# Subtest: CE3 • stable snapshot identities, deterministic pruning, indivisible source and call history
+ok 7 - CE3 • stable snapshot identities, deterministic pruning, indivisible source and call history
+  ---
+  duration_ms: 1.866917
+  type: 'test'
+  ...
+# Subtest: CE/S2 • oversized context and marked credentials are stopped before sending
+ok 8 - CE/S2 • oversized context and marked credentials are stopped before sending
+  ---
+  duration_ms: 64.14425
+  type: 'test'
+  ...
+# Subtest: E3/AR2 • one clarification and explicit demo consent share eight turns, with no replay
+ok 9 - E3/AR2 • one clarification and explicit demo consent share eight turns, with no replay
+  ---
+  duration_ms: 19.620917
+  type: 'test'
+  ...
+# Subtest: E3 • unsafe answers are hidden and cannot grant demo consent
+ok 10 - E3 • unsafe answers are hidden and cannot grant demo consent
+  ---
+  duration_ms: 4.375875
+  type: 'test'
+  ...
+# Subtest: R5 • cancel before receipt, ignore a late response, stop spending on unknown usage
+ok 11 - R5 • cancel before receipt, ignore a late response, stop spending on unknown usage
+  ---
+  duration_ms: 4.08075
+  type: 'test'
+  ...
+# Subtest: R6 • late model, late probe, platform failure and revoked policy cannot advance
+ok 12 - R6 • late model, late probe, platform failure and revoked policy cannot advance
+  ---
+  duration_ms: 31.75425
+  type: 'test'
+  ...
+# Subtest: S7 • the last global turn is finish-only, a fresh session does not replenish it, default startup is closed
+ok 13 - S7 • the last global turn is finish-only, a fresh session does not replenish it, default startup is closed
+  ---
+  duration_ms: 6.932958
+  type: 'test'
+  ...
+# Subtest: Transport • injected HTTPS transport refuses redirects, wrong media, oversize and credential echo without retry
+ok 14 - Transport • injected HTTPS transport refuses redirects, wrong media, oversize and credential echo without retry
+  ---
+  duration_ms: 6.5795
+  type: 'test'
+  ...
+# Subtest: R1/R3 • reused response or call identity cannot dispatch a second action
+ok 15 - R1/R3 • reused response or call identity cannot dispatch a second action
+  ---
+  duration_ms: 13.616291
+  type: 'test'
+  ...
+# Subtest: R4/DM1 • stopping after a failed startup requires explicit retry in a linked task
+ok 16 - R4/DM1 • stopping after a failed startup requires explicit retry in a linked task
+  ---
+  duration_ms: 13.782083
+  type: 'test'
+  ...
+# Subtest: R2 • replacing a successful candidate invalidates the startup result, even on report replay
+ok 17 - R2 • replacing a successful candidate invalidates the startup result, even on report replay
+  ---
+  duration_ms: 7.309083
+  type: 'test'
+  ...
+# Subtest: E3 • a forged approval cannot grant consent, even when the reason allows a demo
+ok 18 - E3 • a forged approval cannot grant consent, even when the reason allows a demo
+  ---
+  duration_ms: 5.33475
+  type: 'test'
+  ...
+# Subtest: Budget • fail closed across sessions on excess usage
+ok 19 - Budget • fail closed across sessions on excess usage
+  ---
+  duration_ms: 3.02675
+  type: 'test'
+  ...
+# Subtest: Budget • outstanding reservations, daily ceiling and sliding session window
+ok 20 - Budget • outstanding reservations, daily ceiling and sliding session window
+  ---
+  duration_ms: 0.130167
+  type: 'test'
+  ...
+# Subtest: L1/L4 • six autonomous turns with a repair, a fresh probe and paired evidence
+ok 21 - L1/L4 • six autonomous turns with a repair, a fresh probe and paired evidence
+  ---
+  duration_ms: 61.721167
+  type: 'test'
+  ...
+# Subtest: L3 • syntax failure is diagnostic, never a probe or an automatic repair
+ok 22 - L3 • syntax failure is diagnostic, never a probe or an automatic repair
+  ---
+  duration_ms: 8.26975
+  type: 'test'
+  ...
+# Subtest: L5 • malformed, mixed, duplicate keys, denial, wrong model and missing usage do not dispatch
+ok 23 - L5 • malformed, mixed, duplicate keys, denial, wrong model and missing usage do not dispatch
+  ---
+  duration_ms: 50.769583
+  type: 'test'
+  ...
+# Subtest: R2/R6 • stale evidence, repeated actions, write cap and last-turn restrictions
+ok 24 - R2/R6 • stale evidence, repeated actions, write cap and last-turn restrictions
+  ---
+  duration_ms: 48.880625
+  type: 'test'
+  ...
+# Subtest: R3/S1 • idempotent create and claim, no cross-session access or replay after cancellation
+ok 25 - R3/S1 • idempotent create and claim, no cross-session access or replay after cancellation
+  ---
+  duration_ms: 4.46125
+  type: 'test'
+  ...
+1..25
+# tests 25
+# suites 0
+# pass 25
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 398.541625

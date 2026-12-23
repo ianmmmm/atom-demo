@@ -1,0 +1,395 @@
+.codeReader {
+  --edge: #2e3b51;
+  --dim: #9eacc3;
+  --accent: #8ebaff;
+  display: flex;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: #d6e2f6;
+  background: #141d2d;
+  font:
+    13px/1.5 system-ui,
+    sans-serif;
+  text-align: left;
+}
+.panelFrame {
+  position: relative;
+}
+.codeReader .icon {
+  width: 16px;
+  height: 16px;
+}
+:is(.workspace, .panel) .codeReader button {
+  color: #b4c4dc;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 500;
+  white-space: nowrap;
+  border-radius: 5px;
+  background: transparent;
+}
+.codeReader button:focus-visible,
+.codeReader summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+:is(.workspace, .panel) .codeReader button:hover {
+  color: white;
+  background: #273751;
+}
+:is(.workspace, .panel) .codeReader button[aria-pressed='true'] {
+  color: #b3d1ff;
+  background: #273e61;
+}
+.sourceTree {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: clamp(162px, 13vw, 218px);
+  background: #192336;
+  border-right: 1px solid var(--edge);
+}
+.compact .sourceTree {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 3;
+  width: min(232px, 82%);
+  box-shadow: 10px 0 32px #080e1f66;
+}
+.treeTitle,
+.fileStrip,
+.fileTabs,
+.sourceActions,
+.sourceStatus,
+.sourceButtons,
+.sourceModes,
+.sourceSearch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.treeTitle,
+.fileStrip {
+  height: 42px;
+  flex: none;
+  border-bottom: 1px solid var(--edge);
+}
+.treeTitle {
+  padding: 0 14px;
+  font-weight: 600;
+  justify-content: space-between;
+}
+.treeScroll {
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 7px;
+}
+.treeScroll details {
+  margin-bottom: 8px;
+}
+.treeScroll summary {
+  padding: 6px 4px;
+  cursor: pointer;
+  color: var(--dim);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+.treeScroll summary::marker {
+  font-size: 10px;
+}
+:is(.workspace, .panel) .codeReader .treeScroll button {
+  justify-content: flex-start;
+  width: 100%;
+  padding-left: 17px;
+  font-size: 13px;
+  overflow: hidden;
+}
+.fileIcon {
+  display: inline-grid;
+  place-items: center;
+  font:
+    bold 10px/1 ui-monospace,
+    monospace;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+}
+.fileIcon.js {
+  background: #f5d56e;
+  color: #252019;
+}
+.fileIcon.html {
+  font-size: 13px;
+  color: #ff9568;
+}
+.fileIcon.css {
+  color: #75cfff;
+  font-size: 17px;
+}
+.symbolTree {
+  border-top: 1px solid var(--edge);
+  padding-top: 6px;
+}
+.symbolTree i {
+  font: italic 16px/1 Georgia;
+  color: #c9a1ff;
+  width: 14px;
+  flex: none;
+}
+.symbolTree span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.symbolTree em {
+  margin-left: auto;
+  color: #869ab9;
+  font:
+    11px ui-monospace,
+    monospace;
+}
+.sourceBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.fileStrip {
+  background: #192336;
+  padding-left: 6px;
+}
+.fileTabs {
+  height: 100%;
+  gap: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  min-width: 0;
+}
+:is(.workspace, .panel) .codeReader .fileTabs button {
+  border-radius: 0;
+  height: 100%;
+  font:
+    13px ui-monospace,
+    monospace;
+  border-inline-end: 1px solid var(--edge);
+  padding-inline: 14px;
+  flex: none;
+}
+:is(.workspace, .panel) .codeReader .fileTabs button[aria-pressed='true'] {
+  box-shadow: inset 0 2px var(--accent);
+  background: #141d2d;
+  color: #f0f5ff;
+}
+.sourceActions,
+.sourceSearch {
+  flex: none;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--edge);
+  gap: 10px;
+}
+.sourceModes {
+  border-radius: 7px;
+  background: #0d1626;
+  padding: 2px;
+}
+:is(.workspace, .panel) .codeReader .sourceModes button {
+  min-height: 26px;
+  padding: 3px 9px;
+}
+.filePath {
+  font-size: 12px;
+  color: var(--dim);
+}
+.sourceButtons {
+  margin-left: auto;
+}
+.sourceSearch {
+  gap: 4px;
+  background: #1d293d;
+}
+.sourceSearch input {
+  min-width: 0;
+  flex: 1;
+  color: #fff;
+  background: #101a2b;
+  border: 1px solid #465675;
+  border-radius: 5px;
+  padding: 6px 9px;
+  font: inherit;
+}
+.sourceSearch input::placeholder {
+  color: #9aaaca;
+}
+.sourceSearch output {
+  font-size: 12px;
+  color: #bfcee4;
+}
+.sourceStatus {
+  padding: 2px 12px;
+  justify-content: space-between;
+  border-top: 1px solid var(--edge);
+  background: #192336;
+  font-size: 12px;
+  color: var(--dim);
+}
+:is(.workspace, .panel) .codeReader .sourceStatus button {
+  min-height: 25px;
+}
+.compact .filePath {
+  display: none;
+}
+.compact .sourceActions,
+.compact .sourceSearch {
+  padding-inline: 6px;
+  gap: 2px;
+}
+.compact .sourceButtons {
+  gap: 0;
+}
+.codeReader .reading {
+  margin: auto;
+  color: var(--dim);
+}
+:is(.workspace, .panel) .codeReader pre {
+  position: relative;
+  inset: auto;
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-color: #425471 transparent;
+  scrollbar-width: thin;
+  padding: 12px 0;
+  margin: 0;
+  tab-size: 2;
+  font:
+    13px/1.75 'SFMono-Regular',
+    Menlo,
+    Consolas,
+    monospace;
+  color: #dce7f8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+:is(.workspace, .panel) .codeReader pre.unwrapped {
+  white-space: pre;
+  overflow-wrap: normal;
+}
+.codeReader pre:focus-visible {
+  outline-offset: -2px;
+}
+.sourceRow {
+  display: block;
+  position: relative;
+  min-height: 1lh;
+  padding: 0 16px 0 5.2em;
+}
+.unwrapped .sourceRow {
+  width: max-content;
+  min-width: 100%;
+}
+.sourceRow:before {
+  content: attr(data-line);
+  user-select: none;
+  position: absolute;
+  inset: 0 auto 0 0;
+  color: #7f91ae;
+  width: 3.2em;
+  padding-right: 1em;
+  text-align: right;
+  border-right: 1px solid #2b364a;
+}
+.sourceRow:hover {
+  background: #1b283d;
+}
+.sourceRow.currentLine {
+  background: #21324b;
+}
+.sourceRow.currentLine:before {
+  color: #c1dbff;
+  box-shadow: inset 2px 0 var(--accent);
+}
+.sourceRow mark {
+  background: #7f5821;
+  color: #fff2c0;
+  border-radius: 2px;
+}
+.currentLine mark {
+  background: #ffcd70;
+  color: #1a2230;
+}
+.sourceRow .tok-keyword,
+.sourceRow .tok-operator {
+  color: #d5acff;
+}
+.sourceRow .tok-typeName,
+.sourceRow .tok-className {
+  color: #f9c282;
+}
+.sourceRow .tok-propertyName,
+.sourceRow .tok-variableName {
+  color: #89caff;
+}
+.sourceRow .tok-definition {
+  color: #ffc981;
+}
+.sourceRow .tok-literal,
+.sourceRow .tok-string,
+.sourceRow .tok-regexp {
+  color: #9de5bf;
+}
+.sourceRow .tok-number,
+.sourceRow .tok-atom,
+.sourceRow .tok-bool {
+  color: #ffa995;
+}
+.sourceRow .tok-punctuation {
+  color: #a6bad7;
+}
+.sourceRow .tok-comment {
+  color: #92a5b9;
+  font-style: italic;
+}
+.sourceRow .tok-invalid {
+  color: #ff94ae;
+}
+.codeReader ::selection {
+  background: #345b97;
+  color: white;
+}
+:is(.workspace, .panel) .codeReader .sourceFold {
+  display: inline-block;
+  margin-left: 8px;
+  background: #304562;
+  color: #c3dcff;
+  border: 1px solid #47638a;
+  font:
+    12px/17px system-ui,
+    sans-serif;
+  padding: 0 7px;
+  min-height: 20px;
+  vertical-align: middle;
+}
+.sourceFold:before {
+  content: '▸  ' attr(data-label);
+}
+.sourceFold[aria-expanded='true']:before {
+  content: '▾  ' attr(data-label);
+}
+:is(.workspace, .panel) .codeReader.compact .fileTabs button {
+  padding-inline: 8px;
+  font-size: 12px;
+}
+.compact .sourceRow {
+  padding-left: 4.3em;
+  padding-right: 8px;
+}
+.compact .sourceRow:before {
+  width: 2.6em;
+  padding-right: 0.7em;
+}

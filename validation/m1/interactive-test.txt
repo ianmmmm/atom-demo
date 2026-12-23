@@ -1,0 +1,489 @@
+> atom-workbench@0.1.0 test
+> npm run build && node --import tsx --test --test-timeout=45000 tests/*.test.ts
+
+
+> atom-workbench@0.1.0 build
+> tsc --noEmit && vite build && tsc -p preview
+
+vite v7.3.8 building client environment for production...
+transforming...
+✓ 41 modules transformed.
+rendering chunks...
+computing gzip size...
+../dist/index.html                   0.44 kB │ gzip:  0.31 kB
+../dist/assets/index-DvFKmTBT.css   15.20 kB │ gzip:  4.31 kB
+../dist/assets/index-C0uNxhHd.js   283.50 kB │ gzip: 91.32 kB
+✓ built in 394ms
+TAP version 13
+# Subtest: M1-08 T1/T7 • keyboard, calculation and separate browser storage
+ok 1 - M1-08 T1/T7 • keyboard, calculation and separate browser storage
+  ---
+  duration_ms: 1468.242125
+  type: 'test'
+  ...
+# split df1e4c2dbe1ab2a12d49bb2493ee492a73d90e913b79df52141fe65142325515
+# Subtest: M1-08 T2 • delete the second duplicate through the filtered view, rerun and recover
+ok 2 - M1-08 T2 • delete the second duplicate through the filtered view, rerun and recover
+  ---
+  duration_ms: 1536.9795
+  type: 'test'
+  ...
+# checklist f7094da45935bd7fabba1fa54981a0faeac1368dbc74c5f0ff4481310dc8949a
+# Subtest: M1-08 T3 • three additions, partial result, clean reset, full result
+ok 3 - M1-08 T3 • three additions, partial result, clean reset, full result
+  ---
+  duration_ms: 763.191375
+  type: 'test'
+  ...
+# quiz f8390654efb75cb205e6f32c9ae90539c5225c2e52c7c1a8777cc3249dee65bc
+# Subtest: M1-08 EV-T4 • a V1 feedback form survives adoption, two revisions do not rate V2
+ok 4 - M1-08 EV-T4 • a V1 feedback form survives adoption, two revisions do not rate V2
+  ---
+  duration_ms: 1498.935958
+  type: 'test'
+  ...
+# Subtest: M1-08 T4 • no empty dispatch, no payment, no authority from model text
+ok 5 - M1-08 T4 • no empty dispatch, no payment, no authority from model text
+  ---
+  duration_ms: 675.093
+  type: 'test'
+  ...
+# Subtest: M1-08 EV-T2 • B needs fresh startup evidence, incompatible delivery never replaces V1
+ok 6 - M1-08 EV-T2 • B needs fresh startup evidence, incompatible delivery never replaces V1
+  ---
+  duration_ms: 994.922209
+  type: 'test'
+  ...
+# Subtest: A review-only workbench blocks clicks and shortcuts before creating a run
+ok 7 - A review-only workbench blocks clicks and shortcuts before creating a run
+  ---
+  duration_ms: 395.877833
+  type: 'test'
+  ...
+# Subtest: Cloud trial accepts free text, checks capability again and never bills a rejected start
+ok 8 - Cloud trial accepts free text, checks capability again and never bills a rejected start
+  ---
+  duration_ms: 368.625917
+  type: 'test'
+  ...
+# Subtest: A cloud trial requires the launched browser and preserves the shared limit across tasks
+ok 9 - A cloud trial requires the launched browser and preserves the shared limit across tasks
+  ---
+  duration_ms: 879.233833
+  type: 'test'
+  ...
+# Subtest: M1-08 • injected provider mode blocks edits before inference, preserves local draft
+ok 10 - M1-08 • injected provider mode blocks edits before inference, preserves local draft
+  ---
+  duration_ms: 718.062708
+  type: 'test'
+  ...
+# Subtest: M1-08 T6 • empty document returns EMPTY_ROOT, no adoption and no automatic retry
+ok 11 - M1-08 T6 • empty document returns EMPTY_ROOT, no adoption and no automatic retry
+  ---
+  duration_ms: 518.30075
+  type: 'test'
+  ...
+# Subtest: M1-08 CXT7 • ambiguous offline follow-up stops after the clarification allowance
+ok 12 - M1-08 CXT7 • ambiguous offline follow-up stops after the clarification allowance
+  ---
+  duration_ms: 569.898833
+  type: 'test'
+  ...
+# Subtest: AR1 • synthetic one-shot protocol calibration, no execution, no retries or raw logs
+ok 13 - AR1 • synthetic one-shot protocol calibration, no execution, no retries or raw logs
+  ---
+  duration_ms: 4.843125
+  type: 'test'
+  ...
+# Subtest: AR1 • replay measured input overage with synthetic code, stop before dispatch
+ok 14 - AR1 • replay measured input overage with synthetic code, stop before dispatch
+  ---
+  duration_ms: 85.037291
+  type: 'test'
+  ...
+# Subtest: T1 • metered trial records reported overages without losing a completed tool proposal
+ok 15 - T1 • metered trial records reported overages without losing a completed tool proposal
+  ---
+  duration_ms: 23.451334
+  type: 'test'
+  ...
+# Subtest: SP-T1/3 • material remains in the user payload in every context combination
+ok 16 - SP-T1/3 • material remains in the user payload in every context combination
+  ---
+  duration_ms: 1.239917
+  type: 'test'
+  ...
+# Subtest: SP-T2 • cost to keep or replace the checked candidate, last turn and no writes left
+ok 17 - SP-T2 • cost to keep or replace the checked candidate, last turn and no writes left
+  ---
+  duration_ms: 23.054416
+  type: 'test'
+  ...
+# Subtest: CXT6/L8 • a source comment grants nothing, invalid raw browser diagnostic stays local
+ok 18 - CXT6/L8 • a source comment grants nothing, invalid raw browser diagnostic stays local
+  ---
+  duration_ms: 19.434375
+  type: 'test'
+  ...
+# Subtest: CXT11 • stop pruning immediately on an exact fit and retain dependent material
+ok 19 - CXT11 • stop pruning immediately on an exact fit and retain dependent material
+  ---
+  duration_ms: 0.198667
+  type: 'test'
+  ...
+# Subtest: CE3 • stable snapshot identities, deterministic pruning, indivisible source and call history
+ok 20 - CE3 • stable snapshot identities, deterministic pruning, indivisible source and call history
+  ---
+  duration_ms: 3.286083
+  type: 'test'
+  ...
+# Subtest: CE/S2 • oversized context and marked credentials are stopped before sending
+ok 21 - CE/S2 • oversized context and marked credentials are stopped before sending
+  ---
+  duration_ms: 99.664333
+  type: 'test'
+  ...
+# Subtest: E3/AR2 • one clarification and explicit demo consent share eight turns, with no replay
+ok 22 - E3/AR2 • one clarification and explicit demo consent share eight turns, with no replay
+  ---
+  duration_ms: 32.679416
+  type: 'test'
+  ...
+# Subtest: E3 • unsafe answers are hidden and cannot grant demo consent
+ok 23 - E3 • unsafe answers are hidden and cannot grant demo consent
+  ---
+  duration_ms: 9.1295
+  type: 'test'
+  ...
+# Subtest: R5 • cancel before receipt, ignore a late response, stop spending on unknown usage
+ok 24 - R5 • cancel before receipt, ignore a late response, stop spending on unknown usage
+  ---
+  duration_ms: 13.881167
+  type: 'test'
+  ...
+# Subtest: R6 • late model, late probe, platform failure and revoked policy cannot advance
+ok 25 - R6 • late model, late probe, platform failure and revoked policy cannot advance
+  ---
+  duration_ms: 75.087417
+  type: 'test'
+  ...
+# Subtest: S7 • the last global turn is finish-only, a fresh session does not replenish it, default startup is closed
+ok 26 - S7 • the last global turn is finish-only, a fresh session does not replenish it, default startup is closed
+  ---
+  duration_ms: 50.622709
+  type: 'test'
+  ...
+# Subtest: Transport • injected HTTPS transport refuses redirects, wrong media, oversize and credential echo without retry
+ok 27 - Transport • injected HTTPS transport refuses redirects, wrong media, oversize and credential echo without retry
+  ---
+  duration_ms: 14.992125
+  type: 'test'
+  ...
+# Subtest: R1/R3 • reused response or call identity cannot dispatch a second action
+ok 28 - R1/R3 • reused response or call identity cannot dispatch a second action
+  ---
+  duration_ms: 77.902084
+  type: 'test'
+  ...
+# Subtest: R4/DM1 • stopping after a failed startup requires explicit retry in a linked task
+ok 29 - R4/DM1 • stopping after a failed startup requires explicit retry in a linked task
+  ---
+  duration_ms: 46.049125
+  type: 'test'
+  ...
+# Subtest: R2 • replacing a successful candidate invalidates the startup result, even on report replay
+ok 30 - R2 • replacing a successful candidate invalidates the startup result, even on report replay
+  ---
+  duration_ms: 27.230833
+  type: 'test'
+  ...
+# Subtest: E3 • a forged approval cannot grant consent, even when the reason allows a demo
+ok 31 - E3 • a forged approval cannot grant consent, even when the reason allows a demo
+  ---
+  duration_ms: 8.700292
+  type: 'test'
+  ...
+# Subtest: Budget • fail closed across sessions on excess usage
+ok 32 - Budget • fail closed across sessions on excess usage
+  ---
+  duration_ms: 4.390709
+  type: 'test'
+  ...
+# Subtest: Budget • outstanding reservations, daily ceiling and sliding session window
+ok 33 - Budget • outstanding reservations, daily ceiling and sliding session window
+  ---
+  duration_ms: 0.162083
+  type: 'test'
+  ...
+# Subtest: only the configured desk can issue sessions and retrieve verified examples
+ok 34 - only the configured desk can issue sessions and retrieve verified examples
+  ---
+  duration_ms: 74.853917
+  type: 'test'
+  ...
+# Subtest: generated apps own their layout while archive styling and script policy remain intact
+ok 35 - generated apps own their layout while archive styling and script policy remain intact
+  ---
+  duration_ms: 13.3455
+  type: 'test'
+  ...
+# Subtest: client assets do not contain deployment configuration or the environment canary
+ok 36 - client assets do not contain deployment configuration or the environment canary
+  ---
+  duration_ms: 47.442792
+  type: 'test'
+  ...
+# Subtest: archive • a claimed candidate renders in Chromium before the test relays its observation
+ok 37 - archive • a claimed candidate renders in Chromium before the test relays its observation
+  ---
+  duration_ms: 1301.848292
+  type: 'test'
+  ...
+# Subtest: real Chromium • archive operations, isolated origins and bounded recovery
+    # Subtest: M1-01 • no live generation, source and rendered actions agree
+    ok 1 - M1-01 • no live generation, source and rendered actions agree
+      ---
+      duration_ms: 681.392542
+      type: 'test'
+      ...
+# Chromium 151.0.7922.34 requests 26
+    # Subtest: M1-05 • same storage key, different apps, native submit and reload
+    ok 2 - M1-05 • same storage key, different apps, native submit and reload
+      ---
+      duration_ms: 3200.160625
+      type: 'test'
+      ...
+    1..2
+ok 38 - real Chromium • archive operations, isolated origins and bounded recovery
+  ---
+  duration_ms: 4770.136292
+  type: 'test'
+  ...
+# Subtest: EV-T1 • fixed denominator, one continuation, one linked retry, duplicate receipt
+ok 39 - EV-T1 • fixed denominator, one continuation, one linked retry, duplicate receipt
+  ---
+  duration_ms: 2.639291
+  type: 'test'
+  ...
+# Subtest: EV-T3 • sent timeout, duplicate usage, absent bills and zero successes
+ok 40 - EV-T3 • sent timeout, duplicate usage, absent bills and zero successes
+  ---
+  duration_ms: 0.510583
+  type: 'test'
+  ...
+# Subtest: EV-T5 • only a locator failure can be reviewed under identical conditions
+ok 41 - EV-T5 • only a locator failure can be reviewed under identical conditions
+  ---
+  duration_ms: 0.30675
+  type: 'test'
+  ...
+# Subtest: EV-T6 • P0 minimum per cohort, aggregate threshold, mandatory checks and blockers
+ok 42 - EV-T6 • P0 minimum per cohort, aggregate threshold, mandatory checks and blockers
+  ---
+  duration_ms: 0.224333
+  type: 'test'
+  ...
+# Subtest: Interactive • authentic T1, trial, discard, accept, reopen, undo and branch without touching V1
+ok 43 - Interactive • authentic T1, trial, discard, accept, reopen, undo and branch without touching V1
+  ---
+  duration_ms: 3955.1955
+  type: 'test'
+  ...
+# Subtest: Interactive • clarification, mobile decision and reload during trial keep the correct baseline
+ok 44 - Interactive • clarification, mobile decision and reload during trial keep the correct baseline
+  ---
+  duration_ms: 1604.154167
+  type: 'test'
+  ...
+# Subtest: Interactive • start a different app, protect the prior one, then restore T1 without spending
+ok 45 - Interactive • start a different app, protect the prior one, then restore T1 without spending
+  ---
+  duration_ms: 1534.598167
+  type: 'test'
+  ...
+# Subtest: S5 • exact bytes, size and UTF-8
+ok 46 - S5 • exact bytes, size and UTF-8
+  ---
+  duration_ms: 0.595125
+  type: 'test'
+  ...
+# Subtest: S5/S6 • hostile inputs, bounded stalls and recovery
+    # Subtest: S5 • bind parent, document nonce, hash and a single delivery
+    ok 1 - S5 • bind parent, document nonce, hash and a single delivery
+      ---
+      duration_ms: 262.703167
+      type: 'test'
+      ...
+    # Subtest: S5 • controlled sink receives no fetch, form or top navigation
+    ok 2 - S5 • controlled sink receives no fetch, form or top navigation
+      ---
+      duration_ms: 765.99925
+      type: 'test'
+      ...
+    # Subtest: S6 • error, invalid messages and large storage evict only that instance
+    ok 3 - S6 • error, invalid messages and large storage evict only that instance
+      ---
+      duration_ms: 778.922791
+      type: 'test'
+      ...
+    # Subtest: S6 • cap well-formed storage notifications
+    ok 4 - S6 • cap well-formed storage notifications
+      ---
+      duration_ms: 112.537958
+      type: 'test'
+      ...
+# { timeoutObservedMs: 5836, reopenMs: 145 }
+    # Subtest: S6 • reject late success, reopen read-only, start a clean instance
+    ok 5 - S6 • reject late success, reopen read-only, start a clean instance
+      ---
+      duration_ms: 6958.063958
+      type: 'test'
+      ...
+    1..5
+ok 47 - S5/S6 • hostile inputs, bounded stalls and recovery
+  ---
+  duration_ms: 9649.705583
+  type: 'test'
+  ...
+# Subtest: L1/L4 • six autonomous turns with a repair, a fresh probe and paired evidence
+ok 48 - L1/L4 • six autonomous turns with a repair, a fresh probe and paired evidence
+  ---
+  duration_ms: 94.750792
+  type: 'test'
+  ...
+# Subtest: L3 • syntax failure is diagnostic, never a probe or an automatic repair
+ok 49 - L3 • syntax failure is diagnostic, never a probe or an automatic repair
+  ---
+  duration_ms: 41.443334
+  type: 'test'
+  ...
+# Subtest: L5 • malformed, mixed, duplicate keys, denial, wrong model and missing usage do not dispatch
+ok 50 - L5 • malformed, mixed, duplicate keys, denial, wrong model and missing usage do not dispatch
+  ---
+  duration_ms: 250.490208
+  type: 'test'
+  ...
+# Subtest: R2/R6 • stale evidence, repeated actions, write cap and last-turn restrictions
+ok 51 - R2/R6 • stale evidence, repeated actions, write cap and last-turn restrictions
+  ---
+  duration_ms: 72.076
+  type: 'test'
+  ...
+# Subtest: R3/S1 • idempotent create and claim, no cross-session access or replay after cancellation
+ok 52 - R3/S1 • idempotent create and claim, no cross-session access or replay after cancellation
+  ---
+  duration_ms: 11.799458
+  type: 'test'
+  ...
+# Subtest: T9 • duplicate rows, concurrent input, undo after reload and branch from the restored baseline
+ok 53 - T9 • duplicate rows, concurrent input, undo after reload and branch from the restored baseline
+  ---
+  duration_ms: 3261.837958
+  type: 'test'
+  ...
+# Subtest: T9 • supported split edits, explicit send, rollback after reload without a new run
+ok 54 - T9 • supported split edits, explicit send, rollback after reload without a new run
+  ---
+  duration_ms: 1655.204
+  type: 'test'
+  ...
+# Subtest: S8 • same edit on two histories, local clear and exception never reach the model or change the old records
+ok 55 - S8 • same edit on two histories, local clear and exception never reach the model or change the old records
+  ---
+  duration_ms: 2709.633125
+  type: 'test'
+  ...
+# Subtest: M1-11 • cancel in the check, then abort a write and an undo, without consuming the previous version
+ok 56 - M1-11 • cancel in the check, then abort a write and an undo, without consuming the previous version
+  ---
+  duration_ms: 1494.905625
+  type: 'test'
+  ...
+# Subtest: M1-09 • clarification reuses the edit task and preserves its original baseline
+ok 57 - M1-09 • clarification reuses the edit task and preserves its original baseline
+  ---
+  duration_ms: 778.891167
+  type: 'test'
+  ...
+# Subtest: M1-11 • interruption during the second launch restores only the committed pointer
+ok 58 - M1-11 • interruption during the second launch restores only the committed pointer
+  ---
+  duration_ms: 713.060292
+  type: 'test'
+  ...
+# Subtest: M1-09/12 • mobile edit, review, undo and disabled second undo
+ok 59 - M1-09/12 • mobile edit, review, undo and disabled second undo
+  ---
+  duration_ms: 1045.072541
+  type: 'test'
+  ...
+# Subtest: M1-02/06 • explicit submission, lost receipts, real preview, feedback and no extra calls
+ok 60 - M1-02/06 • explicit submission, lost receipts, real preview, feedback and no extra calls
+  ---
+  duration_ms: 2274.329833
+  type: 'test'
+  ...
+# Subtest: M1-07 • one adopted project, data recovery, explicit replacement and refusal
+ok 61 - M1-07 • one adopted project, data recovery, explicit replacement and refusal
+  ---
+  duration_ms: 1403.680416
+  type: 'test'
+  ...
+# Subtest: M1-02 • clarification, explicit local demo consent and persistent scope
+ok 62 - M1-02 • clarification, explicit local demo consent and persistent scope
+  ---
+  duration_ms: 831.581625
+  type: 'test'
+  ...
+# Subtest: M1-07 • stop during a delayed claim invalidates the page before the result arrives
+ok 63 - M1-07 • stop during a delayed claim invalidates the page before the result arrives
+  ---
+  duration_ms: 991.279
+  type: 'test'
+  ...
+# Subtest: M1-07 • interrupted claim never starts the same probe in a second document
+ok 64 - M1-07 • interrupted claim never starts the same probe in a second document
+  ---
+  duration_ms: 441.072209
+  type: 'test'
+  ...
+# Subtest: M1-07 • stale replacement rejected after a second tab commits first
+ok 65 - M1-07 • stale replacement rejected after a second tab commits first
+  ---
+  duration_ms: 1308.471875
+  type: 'test'
+  ...
+# Subtest: M1-07 • a failed storage commit preserves the old pointer and permits local save retry
+ok 66 - M1-07 • a failed storage commit preserves the old pointer and permits local save retry
+  ---
+  duration_ms: 940.168792
+  type: 'test'
+  ...
+# Subtest: M1-07 • actual startup failure, repaired instance, and mobile chat navigation
+ok 67 - M1-07 • actual startup failure, repaired instance, and mobile chat navigation
+  ---
+  duration_ms: 815.724583
+  type: 'test'
+  ...
+# Subtest: M1-07 • refresh before pickup looks up the original submission and never creates another one
+ok 68 - M1-07 • refresh before pickup looks up the original submission and never creates another one
+  ---
+  duration_ms: 467.281583
+  type: 'test'
+  ...
+# Subtest: M1-06 • a late runtime error before delivery invalidates adoption
+ok 69 - M1-06 • a late runtime error before delivery invalidates adoption
+  ---
+  duration_ms: 1063.836875
+  type: 'test'
+  ...
+1..69
+# tests 76
+# suites 0
+# pass 76
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 13332.894834

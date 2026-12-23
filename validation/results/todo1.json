@@ -1,0 +1,33 @@
+{
+  "id": "todo1",
+  "created": "2026-12-23T08:48:49.252782Z",
+  "model": "qwen3:4b-instruct-2507-q4_K_M",
+  "stop": "stop",
+  "inTokens": 230,
+  "outTokens": 391,
+  "ms": 18869,
+  "sha256": "fbab4b481839fbee4873a19160d2f40fe10f11d4a24d2d76d7c40c85ea54ff98",
+  "error": "",
+  "request": {
+    "model": "qwen3:4b-instruct-2507-q4_K_M",
+    "stream": false,
+    "messages": [
+      {
+        "role": "system",
+        "content": "You are a frontend app generator. Return ONLY plain JavaScript function BODY, no markdown, no HTML wrapper. It runs once in a browser, inside function(root, initial, save). root is an empty DOM element already mounted. Render real HTML controls inside root. Use vanilla JavaScript only, no imports, network, parent, storage or globals. Do not redeclare parameters. Use document.createElement and/or root.innerHTML. No CSS needed. Keep concise. Use the EXACT HTML ids below. Buttons must be clickable. initial is an array of existing todo records. save(array) synchronously persists the current todo records. Only call save on user edits. Never render user input as HTML. No sample data."
+      },
+      {
+        "role": "user",
+        "content": "待办清单。文本框 #title 和按钮 #add 添加非空待办。每项是一个 li，含文字、一个完成状态 checkbox 和删除 button。支持勾选、取消和删除。用 initial 恢复已有记录。每次增删改调用 save(items)，格式 [{text:string,done:boolean}]，必须保留旧记录和额外字段。"
+      }
+    ],
+    "options": {
+      "temperature": 0.55,
+      "seed": 101,
+      "num_ctx": 8192,
+      "num_predict": 2304
+    }
+  },
+  "raw": "let todos = initial || [];\n\nfunction render() {\n  root.innerHTML = '';\n  const ul = document.createElement('ul');\n  ul.id = 'todos';\n  todos.forEach((todo, index) => {\n    const li = document.createElement('li');\n    li.innerHTML = `\n      <input type=\"checkbox\" ${todo.done ? 'checked' : ''} />\n      <span>${todo.text}</span>\n      <button class=\"delete\">删除</button>\n    `;\n    ul.appendChild(li);\n  });\n  root.appendChild(ul);\n}\n\nfunction add() {\n  const title = document.getElementById('title');\n  const text = title.value.trim();\n  if (text) {\n    todos.push({ text, done: false });\n    title.value = '';\n    save([...todos]);\n    render();\n  }\n}\n\nfunction toggleDone(index) {\n  todos[index].done = !todos[index].done;\n  save([...todos]);\n  render();\n}\n\nfunction deleteItem(index) {\n  todos.splice(index, 1);\n  save([...todos]);\n  render();\n}\n\nfunction save(items) {\n  // This is a placeholder for actual save logic\n  // In real app, this would persist to storage\n  todos = items;\n}\n\ndocument.getElementById('add').addEventListener('click', add);\ndocument.getElementById('title').addEventListener('keypress', (e) => {\n  if (e.key === 'Enter') add();\n});\n\nconst listItems = document.getElementById('todos');\nlistItems.addEventListener('click', (e) => {\n  if (e.target.matches('input[type=\"checkbox\"]')) {\n    const li = e.target.closest('li');\n    const index = Array.from(listItems.children).indexOf(li);\n    toggleDone(index);\n  } else if (e.target.matches('.delete')) {\n    const li = e.target.closest('li');\n    const index = Array.from(listItems.children).indexOf(li);\n    deleteItem(index);\n  }\n});\n\nrender();",
+  "code": "let todos = initial || [];\n\nfunction render() {\n  root.innerHTML = '';\n  const ul = document.createElement('ul');\n  ul.id = 'todos';\n  todos.forEach((todo, index) => {\n    const li = document.createElement('li');\n    li.innerHTML = `\n      <input type=\"checkbox\" ${todo.done ? 'checked' : ''} />\n      <span>${todo.text}</span>\n      <button class=\"delete\">删除</button>\n    `;\n    ul.appendChild(li);\n  });\n  root.appendChild(ul);\n}\n\nfunction add() {\n  const title = document.getElementById('title');\n  const text = title.value.trim();\n  if (text) {\n    todos.push({ text, done: false });\n    title.value = '';\n    save([...todos]);\n    render();\n  }\n}\n\nfunction toggleDone(index) {\n  todos[index].done = !todos[index].done;\n  save([...todos]);\n  render();\n}\n\nfunction deleteItem(index) {\n  todos.splice(index, 1);\n  save([...todos]);\n  render();\n}\n\nfunction save(items) {\n  // This is a placeholder for actual save logic\n  // In real app, this would persist to storage\n  todos = items;\n}\n\ndocument.getElementById('add').addEventListener('click', add);\ndocument.getElementById('title').addEventListener('keypress', (e) => {\n  if (e.key === 'Enter') add();\n});\n\nconst listItems = document.getElementById('todos');\nlistItems.addEventListener('click', (e) => {\n  if (e.target.matches('input[type=\"checkbox\"]')) {\n    const li = e.target.closest('li');\n    const index = Array.from(listItems.children).indexOf(li);\n    toggleDone(index);\n  } else if (e.target.matches('.delete')) {\n    const li = e.target.closest('li');\n    const index = Array.from(listItems.children).indexOf(li);\n    deleteItem(index);\n  }\n});\n\nrender();"
+}

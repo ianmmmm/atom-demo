@@ -1,0 +1,83 @@
+{
+  "version": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/151.0.7922.34 Safari/537.36",
+  "rows": [
+    {
+      "name": "controlled-boundary",
+      "pass": true,
+      "result": {
+        "parent": "blocked",
+        "directStorage": "blocked",
+        "fetch": "blocked",
+        "relaunch": true,
+        "independentProjects": 2
+      }
+    },
+    {
+      "name": "todo1",
+      "pass": false,
+      "reason": "TimeoutError: locator.fill: Timeout 1300ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('iframe').contentFrame().locator('#title')\u001b[22m\n",
+      "errors": [
+        "Cannot read properties of null (reading 'addEventListener')"
+      ]
+    },
+    {
+      "name": "todo2",
+      "pass": false,
+      "reason": "TimeoutError: locator.fill: Timeout 1300ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('iframe').contentFrame().locator('#title')\u001b[22m\n",
+      "errors": [
+        "Cannot read properties of null (reading 'addEventListener')"
+      ]
+    },
+    {
+      "name": "todo3",
+      "pass": false,
+      "reason": "TimeoutError: locator.fill: Timeout 1300ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('iframe').contentFrame().locator('#title')\u001b[22m\n",
+      "errors": [
+        "Cannot read properties of null (reading 'addEventListener')"
+      ]
+    },
+    {
+      "name": "split1",
+      "pass": false,
+      "reason": "Error: SyntaxError: Function statements require a function name",
+      "errors": []
+    },
+    {
+      "name": "split2",
+      "pass": false,
+      "reason": "Error: SyntaxError: Function statements require a function name",
+      "errors": []
+    },
+    {
+      "name": "split3",
+      "pass": false,
+      "reason": "Error: SyntaxError: Function statements require a function name",
+      "errors": []
+    },
+    {
+      "name": "quiz1",
+      "pass": false,
+      "reason": "TimeoutError: locator.fill: Timeout 1300ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('iframe').contentFrame().locator('#q1')\u001b[22m\n",
+      "errors": [
+        "Cannot read properties of null (reading 'addEventListener')"
+      ]
+    },
+    {
+      "name": "quiz2",
+      "pass": false,
+      "reason": "TimeoutError: locator.fill: Timeout 1300ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('iframe').contentFrame().locator('#q1')\u001b[22m\n",
+      "errors": [
+        "Cannot read properties of null (reading 'addEventListener')"
+      ]
+    },
+    {
+      "name": "quiz3",
+      "pass": false,
+      "reason": "TimeoutError: locator.fill: Timeout 1300ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('iframe').contentFrame().locator('#q1')\u001b[22m\n",
+      "errors": [
+        "Cannot read properties of null (reading 'addEventListener')"
+      ]
+    }
+  ],
+  "blocked": []
+}

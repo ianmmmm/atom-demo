@@ -1,0 +1,172 @@
+{
+  "item": {
+    "id": "af195235-8fcf-4936-adba-f493a6de2bad",
+    "title": "AA 分账器",
+    "description": "做 AA 分账器，金额保留两位，人数不能为零",
+    "hash": "4b6888aa8c49ceb7cfc30c80078bbab5f29da3ec1732006d140a585045213ac9",
+    "code": "root.innerHTML=`<style>\n.aa-wrap{background:#f2f5ef;color:#163d36;min-height:100vh;display:grid;place-items:center;padding:24px 14px;font:16px/1.55 system-ui,sans-serif}.aa-wrap,.aa-wrap *{box-sizing:border-box}.aa-card{width:min(100%,450px);background:white;border-radius:26px;padding:clamp(20px,5vw,36px);box-shadow:0 12px 50px #123e3010}.aa-card h1{font-size:27px;margin:0 0 26px;display:flex;align-items:center;gap:12px}.aa-card b{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:#dcf5ab;font-size:28px}.aa-card label{display:block;font-weight:600;font-size:14px;margin:18px 0 7px}.aa-row{display:flex;align-items:center;gap:12px;background:#f7f9f7;border:1px solid #dae4df;border-radius:14px;padding:10px 14px}.aa-row:focus-within{border-color:#137966;box-shadow:0 0 0 3px #13796618}.aa-row input{background:none;color:inherit;font:600 23px system-ui;width:100%;min-width:0;border:none;outline:none}.aa-card button{cursor:pointer;font:600 16px system-ui;color:inherit;border:0;background:none;border-radius:10px;padding:10px}.aa-row button{background:#e4eee9;font-size:22px;line-height:1;width:36px;height:36px;padding:0;flex:none}.aa-card button:hover{filter:brightness(.94)}.aa-result{margin-top:26px;padding:22px;background:#13483f;color:white;border-radius:18px;font-size:14px}.aa-value{color:#dcf5ab;font-size:clamp(28px,7vw,40px);font-weight:700;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.aa-detail{border-top:1px dashed #ffffff50;padding-top:12px;margin-top:12px;color:#e2f3ec;white-space:pre-line}.aa-actions{display:flex;gap:12px;margin-top:20px}.aa-actions .aa-submit{background:#dcf5ab;flex:1;padding:14px}.aa-error{color:#ae392d;font-size:14px;margin-top:8px}.aa-error:empty{display:none}</style><div class=\"aa-wrap\"><form class=\"aa-card\" novalidate><h1><b>÷</b>AA 分账器</h1><label for=\"aa-total\">账单总额（元）</label><div class=\"aa-row\"><strong>¥</strong><input id=\"aa-total\" inputmode=\"decimal\" placeholder=\"0.00\" autocomplete=\"off\"></div><label for=\"aa-num\">分账人数</label><div class=\"aa-row\"><button type=\"button\" aria-label=\"减少一人\" class=\"aa-minus\">−</button><input id=\"aa-num\" inputmode=\"numeric\" value=\"2\" style=\"text-align:center\"><button type=\"button\" aria-label=\"增加一人\" class=\"aa-plus\">+</button></div><div class=\"aa-error\" role=\"alert\"></div><div class=\"aa-actions\"><button type=\"button\" class=\"aa-reset\">重置</button><button class=\"aa-submit\" type=\"submit\">计算分账</button></div><section class=\"aa-result\" aria-live=\"polite\">平均每人（元）<div class=\"aa-value\">¥ —</div><div class=\"aa-detail\">输入账单总额，自动计算每人应付金额。</div></section></form></div>`;\nconst q=s=>root.querySelector(s), total=q('#aa-total'), num=q('#aa-num'), err=q('.aa-error'), value=q('.aa-value'), detail=q('.aa-detail');\nfunction money(c){return Math.floor(c/100)+'.'+String(c%100).padStart(2,'0')}\nfunction update(submit=false){const a=total.value.trim(), p=num.value.trim(), n=Number(p);err.textContent='';value.textContent='¥ —';detail.textContent='输入账单总额，自动计算每人应付金额。';\nif(!/^\\d+$/.test(p)||n<1||n>999999999){err.textContent='人数必须是 1 至 999999999 的整数，不能为零。';return}\nif(!a&&!submit)return;\nif(!/^(?:\\d{1,12}(?:\\.\\d{0,2})?|\\.\\d{1,2})$/.test(a)){err.textContent='请输入非负金额，整数最多 12 位，小数最多两位。';return}\nconst parts=a.split('.'), cents=Number(parts[0])*100+Number((parts[1]||'').padEnd(2,'0')), r=cents%n, base=(cents-r)/n;\nif(submit){total.value=money(cents);num.value=String(n)}\nvalue.textContent='¥ '+money(base+(2*r>=n?1:0));detail.textContent=(r?`按分分配：${r} 人各付 ¥${money(base+1)}\\n其余 ${n-r} 人各付 ¥${money(base)}`:`${n} 人各付 ¥${money(base)}`)+`\\n合计 ¥${money(cents)}`;\n}\nfor(const field of [total,num])field.addEventListener('input',()=>update());\nq('.aa-card').addEventListener('submit',e=>{e.preventDefault();update(true)});\nfunction step(delta){const n=Number(num.value);num.value=String(Number.isSafeInteger(n)&&n>=1&&n<=999999999?Math.min(999999999,Math.max(1,n+delta)):1);update()}\nq('.aa-minus').addEventListener('click',()=>step(-1));q('.aa-plus').addEventListener('click',()=>step(1));q('.aa-reset').addEventListener('click',()=>{total.value='';num.value='2';update();total.focus()});"
+  },
+  "status": {
+    "runId": "af195235-8fcf-4936-adba-f493a6de2bad",
+    "taskId": "086bdf6f-aa47-4fa4-8d88-090e3a117339",
+    "phase": "ended",
+    "turns": 3,
+    "maxTurns": 6,
+    "taskRemaining": 5,
+    "model": "sha256:00fe3633a3b5916d9b0838080f45a6933ac57c321d9f24d008c6c97daf6bd126",
+    "usage": {
+      "input": 91412,
+      "output": 6052,
+      "total": 97464,
+      "unknown": false
+    },
+    "events": [
+      {
+        "seq": 1,
+        "turn": 1,
+        "phase": "deciding",
+        "elapsedMs": 2,
+        "estimatedInput": 4878,
+        "removed": 0
+      },
+      {
+        "seq": 2,
+        "turn": 1,
+        "phase": "deciding",
+        "elapsedMs": 24127,
+        "responseId": "89cbb3ad3e4083949b09b0b042c26be2b07e84851ac55636e06d066aa6083368",
+        "usage": {
+          "input": 26348,
+          "output": 5644,
+          "total": 31992
+        }
+      },
+      {
+        "seq": 3,
+        "turn": 1,
+        "phase": "executing",
+        "elapsedMs": 24128,
+        "tool": "write_candidate",
+        "call": "b65f054f7f67058538de305efa013eeda5b6df7d62921f24c6b1f825c64316ac",
+        "effect": "result"
+      },
+      {
+        "seq": 4,
+        "turn": 1,
+        "phase": "executing",
+        "elapsedMs": 24128,
+        "repeated": false
+      },
+      {
+        "seq": 5,
+        "turn": 2,
+        "phase": "deciding",
+        "elapsedMs": 24128,
+        "estimatedInput": 9921,
+        "removed": 0
+      },
+      {
+        "seq": 6,
+        "turn": 2,
+        "phase": "deciding",
+        "elapsedMs": 27838,
+        "responseId": "4656e8b2456806abd9f62c700ef97e39592ba65f7af5d55daa20aeda07c46f5a",
+        "usage": {
+          "input": 32292,
+          "output": 188,
+          "total": 32480
+        }
+      },
+      {
+        "seq": 7,
+        "turn": 2,
+        "phase": "executing",
+        "elapsedMs": 27850,
+        "tool": "check_candidate",
+        "call": "3b74ab311e4fcdaace0b407046ae34ccdd9874e2328ac1c8820ad3af2fefb003",
+        "effect": "probe"
+      },
+      {
+        "seq": 8,
+        "turn": 2,
+        "phase": "probing",
+        "elapsedMs": 27850,
+        "check": "startup",
+        "hash": "4b6888aa8c49ceb7cfc30c80078bbab5f29da3ec1732006d140a585045213ac9"
+      },
+      {
+        "seq": 9,
+        "turn": 2,
+        "phase": "probing",
+        "elapsedMs": 28199,
+        "repeated": false,
+        "diagnostic": null,
+        "checked": [
+          "syntax",
+          "policy",
+          "startup"
+        ],
+        "ok": true
+      },
+      {
+        "seq": 10,
+        "turn": 3,
+        "phase": "deciding",
+        "elapsedMs": 28199,
+        "estimatedInput": 10480,
+        "removed": 0
+      },
+      {
+        "seq": 11,
+        "turn": 3,
+        "phase": "deciding",
+        "elapsedMs": 30977,
+        "responseId": "d4aabb79bfd1095dbcd3d7c8b0e4d667f09aa6ec1a1f99b119618a3f24f334a4",
+        "usage": {
+          "input": 32772,
+          "output": 220,
+          "total": 32992
+        }
+      },
+      {
+        "seq": 12,
+        "turn": 3,
+        "phase": "executing",
+        "elapsedMs": 30978,
+        "tool": "finish",
+        "call": "ba347cf90d4f4ad3a1ffd19acbd50bb5b9b27d74b1775a2b7ee229972a5d9188",
+        "effect": "end"
+      },
+      {
+        "seq": 13,
+        "turn": 3,
+        "phase": "ended",
+        "elapsedMs": 30978,
+        "reason": "delivery_requested"
+      }
+    ],
+    "claimed": false,
+    "reason": "delivery_requested",
+    "delivery": {
+      "ref": "f4cd9b63-12b8-4e38-8c04-92d26b9854eb",
+      "hash": "4b6888aa8c49ceb7cfc30c80078bbab5f29da3ec1732006d140a585045213ac9",
+      "instanceId": "62873073-5353-4941-b9aa-31f9ee6aece9",
+      "probeId": "b40dd0a0-427a-4ce4-95e1-d156cff8c2dd",
+      "shell": "atom-v1",
+      "policy": "local-v1"
+    }
+  },
+  "submission": {
+    "requestId": "13faf2ef-f8ff-435f-a110-eba15127ab75",
+    "goal": "做 AA 分账器，金额保留两位，人数不能为零",
+    "expected": null,
+    "title": "AA 分账器",
+    "started": 1798033493053,
+    "runId": "af195235-8fcf-4936-adba-f493a6de2bad"
+  },
+  "requirements": [
+    "做 AA 分账器，金额保留两位，人数不能为零"
+  ],
+  "shell": "atom-v1",
+  "version": 1
+}

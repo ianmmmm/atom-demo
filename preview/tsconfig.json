@@ -1,0 +1,13 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "outDir": "../dist/preview",
+    "types": [],
+    "module": "None",
+    "moduleResolution": "Node",
+    "moduleDetection": "legacy",
+    "noEmit": false,
+    "allowImportingTsExtensions": false
+  },
+  "include": ["*.ts"]
+}

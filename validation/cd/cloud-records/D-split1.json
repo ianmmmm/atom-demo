@@ -1,0 +1,76 @@
+{
+  "arm": "D",
+  "id": "split1",
+  "at": "2026-12-23T09:13:33.360Z",
+  "ms": 5202,
+  "returnedModel": "gpt-6.3-astra",
+  "requestId": "resp_0ae5136a105f2fef016b2b90be73b487d2888373534b715847",
+  "usage": {
+    "input_tokens": 23132,
+    "input_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "cache_write_tokens_details": {
+        "ttl_30m_tokens": 0,
+        "ttl_12h_tokens": 0
+      }
+    },
+    "output_tokens": 656,
+    "output_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "total_tokens": 23788,
+    "attribution": {
+      "items": {
+        "msg_0ae5136a105f2fef016b2b90be768c87d2a9c434d46bc73a9b": {
+          "input_tokens": 224,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "output_tokens": 0,
+          "content": [
+            {
+              "input_tokens": 224,
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "output_tokens": 0
+            }
+          ]
+        },
+        "msg_0ae5136a105f2fef016b2b90bf7dc487d29ebdf70c98ebefce": {
+          "input_tokens": 8,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "output_tokens": 656,
+          "content": [
+            {
+              "input_tokens": 8,
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "output_tokens": 656
+            }
+          ]
+        }
+      },
+      "request_fields": {
+        "instructions": {
+          "input_tokens": 22900,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "output_tokens": 0
+        }
+      }
+    }
+  },
+  "stop": "completed",
+  "hash": "eeb1488c8f7b3b33eb15cae1146198e9d31ac615bec4d6becef741a0caa59726",
+  "error": "",
+  "input": {
+    "model": "gpt-6.3-astra",
+    "instructions": "生成可直接运行的原生 JavaScript 函数体。宿主提供空的 DOM 元素 root。先创建所有页面控件再绑定事件。禁止输出外层函数、解释、Markdown。禁止联网、导入或访问父页。用户文本只用 textContent 展示。无示例数据，无需 CSS。严格使用需求中的 HTML id 和标签。第一行必须为 root.innerHTML = 开头的完整静态控件模板，之后再查询元素，用户提交后只重绘列表区。示例语法 root.innerHTML = '<div id=\"demo\"></div>'; 不要包裹外层函数。代码简洁完整。仅待办需要持久化，分账和测验不保存。\n待办通过宿主提供的同步通用接口 store 持久化。store.get(key) 返回 JSON 值或 null，store.set(key,value) 接受 JSON 值，另有 store.remove(key)、store.keys()。自己决定键名，不直接访问浏览器存储。",
+    "input": "AA 分账器。数字输入框总额 #amount 和人数 #people。点击按钮 #calc 更新 div#result，内容仅为每人金额，固定两位小数。人数小于等于0时显示“人数无效”。",
+    "max_output_tokens": 4096,
+    "store": false
+  },
+  "raw": "root.innerHTML = '<label for=\"amount\">总额</label><input type=\"number\" id=\"amount\" step=\"any\"><label for=\"people\">人数</label><input type=\"number\" id=\"people\" step=\"1\"><button type=\"button\" id=\"calc\">计算</button><div id=\"result\"></div>';\nconst amount = root.querySelector('#amount');\nconst people = root.querySelector('#people');\nconst calc = root.querySelector('#calc');\nconst result = root.querySelector('#result');\n\ncalc.addEventListener('click', () => {\n  const total = Number(amount.value);\n  const count = Number(people.value);\n  result.textContent = count <= 0 ? '人数无效' : (total / count).toFixed(2);\n});",
+  "code": "root.innerHTML = '<label for=\"amount\">总额</label><input type=\"number\" id=\"amount\" step=\"any\"><label for=\"people\">人数</label><input type=\"number\" id=\"people\" step=\"1\"><button type=\"button\" id=\"calc\">计算</button><div id=\"result\"></div>';\nconst amount = root.querySelector('#amount');\nconst people = root.querySelector('#people');\nconst calc = root.querySelector('#calc');\nconst result = root.querySelector('#result');\n\ncalc.addEventListener('click', () => {\n  const total = Number(amount.value);\n  const count = Number(people.value);\n  result.textContent = count <= 0 ? '人数无效' : (total / count).toFixed(2);\n});"
+}

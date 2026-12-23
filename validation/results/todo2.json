@@ -1,0 +1,33 @@
+{
+  "id": "todo2",
+  "created": "2026-12-23T08:49:21.406014Z",
+  "model": "qwen3:4b-instruct-2507-q4_K_M",
+  "stop": "stop",
+  "inTokens": 230,
+  "outTokens": 331,
+  "ms": 11969,
+  "sha256": "741694a38426f03dbdf1187a56d98df7fd09aff976accd2d75930b9473cdf5f5",
+  "error": "",
+  "request": {
+    "model": "qwen3:4b-instruct-2507-q4_K_M",
+    "stream": false,
+    "messages": [
+      {
+        "role": "system",
+        "content": "You are a frontend app generator. Return ONLY plain JavaScript function BODY, no markdown, no HTML wrapper. It runs once in a browser, inside function(root, initial, save). root is an empty DOM element already mounted. Render real HTML controls inside root. Use vanilla JavaScript only, no imports, network, parent, storage or globals. Do not redeclare parameters. Use document.createElement and/or root.innerHTML. No CSS needed. Keep concise. Use the EXACT HTML ids below. Buttons must be clickable. initial is an array of existing todo records. save(array) synchronously persists the current todo records. Only call save on user edits. Never render user input as HTML. No sample data."
+      },
+      {
+        "role": "user",
+        "content": "待办清单。文本框 #title 和按钮 #add 添加非空待办。每项是一个 li，含文字、一个完成状态 checkbox 和删除 button。支持勾选、取消和删除。用 initial 恢复已有记录。每次增删改调用 save(items)，格式 [{text:string,done:boolean}]，必须保留旧记录和额外字段。"
+      }
+    ],
+    "options": {
+      "temperature": 0.55,
+      "seed": 102,
+      "num_ctx": 8192,
+      "num_predict": 2304
+    }
+  },
+  "raw": "let items = initial || [];\n\nfunction render() {\n  root.innerHTML = '';\n  const ul = document.createElement('ul');\n  ul.id = 'todo-list';\n  items.forEach(item => {\n    const li = document.createElement('li');\n    li.innerHTML = `\n      <input type=\"checkbox\" ${item.done ? 'checked' : ''} />\n      <span>${item.text}</span>\n      <button data-id=\"${item.text}\">删除</button>\n    `;\n    ul.appendChild(li);\n  });\n  root.appendChild(ul);\n}\n\nfunction add() {\n  const title = document.getElementById('title');\n  if (!title || !title.value.trim()) return;\n  const newItem = { text: title.value.trim(), done: false };\n  items.push(newItem);\n  title.value = '';\n  save(items);\n  render();\n}\n\nfunction toggleDone(id) {\n  const item = items.find(i => i.text === id);\n  if (item) {\n    item.done = !item.done;\n    save(items);\n    render();\n  }\n}\n\nfunction deleteItem(id) {\n  items = items.filter(i => i.text !== id);\n  save(items);\n  render();\n}\n\ndocument.getElementById('add').addEventListener('click', add);\n\ndocument.getElementById('todo-list').addEventListener('click', e => {\n  if (e.target.tagName === 'BUTTON') {\n    const id = e.target.dataset.id;\n    deleteItem(id);\n  } else if (e.target.tagName === 'INPUT' && e.target.type === 'checkbox') {\n    const id = e.target.parentElement.querySelector('span').textContent;\n    toggleDone(id);\n  }\n});\n\nrender();",
+  "code": "let items = initial || [];\n\nfunction render() {\n  root.innerHTML = '';\n  const ul = document.createElement('ul');\n  ul.id = 'todo-list';\n  items.forEach(item => {\n    const li = document.createElement('li');\n    li.innerHTML = `\n      <input type=\"checkbox\" ${item.done ? 'checked' : ''} />\n      <span>${item.text}</span>\n      <button data-id=\"${item.text}\">删除</button>\n    `;\n    ul.appendChild(li);\n  });\n  root.appendChild(ul);\n}\n\nfunction add() {\n  const title = document.getElementById('title');\n  if (!title || !title.value.trim()) return;\n  const newItem = { text: title.value.trim(), done: false };\n  items.push(newItem);\n  title.value = '';\n  save(items);\n  render();\n}\n\nfunction toggleDone(id) {\n  const item = items.find(i => i.text === id);\n  if (item) {\n    item.done = !item.done;\n    save(items);\n    render();\n  }\n}\n\nfunction deleteItem(id) {\n  items = items.filter(i => i.text !== id);\n  save(items);\n  render();\n}\n\ndocument.getElementById('add').addEventListener('click', add);\n\ndocument.getElementById('todo-list').addEventListener('click', e => {\n  if (e.target.tagName === 'BUTTON') {\n    const id = e.target.dataset.id;\n    deleteItem(id);\n  } else if (e.target.tagName === 'INPUT' && e.target.type === 'checkbox') {\n    const id = e.target.parentElement.querySelector('span').textContent;\n    toggleDone(id);\n  }\n});\n\nrender();"
+}

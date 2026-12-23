@@ -1,0 +1,35 @@
+{
+  "startedUTC": "2026-12-23T13:33:11.323Z",
+  "modelHash": "00fe3633a3b5916d9b0838080f45a6933ac57c321d9f24d008c6c97daf6bd126",
+  "inputBudget": 16384,
+  "maxOutput": 4096,
+  "requestHash": "20fc626a97e950cdc82645d456ef091dcaf5dda75ffd20d9ab76f26709558699",
+  "requestBytes": 4862,
+  "elapsedMs": 14807,
+  "attempts": 1,
+  "httpStatus": 200,
+  "requestIdHash": "663beae020ef72e8a0667a37271c13d94efbacf16b850dd64317b46680a32254",
+  "costHeaderPresent": false,
+  "observation": {
+    "status": "completed",
+    "modelMatches": true,
+    "refused": false,
+    "costFieldPresent": false,
+    "validatedTool": "write_candidate",
+    "callHash": "f17a91ccec9dc636b97948a6f88dfa20faef3f10db08d7a0e7ebc9e987f6967e",
+    "argumentsHash": "5c2fd991361cb3ece161f10697ef3e55b44b8e05fc22ab1795a7b64176ca2640"
+  },
+  "report": {
+    "billing": "unverified",
+    "responseHash": "69f6f75ce720fa46f7e07132073887cd83ebd73742c2352abc97d3bdb5dbcd07",
+    "usage": {
+      "input": 26336,
+      "output": 3300,
+      "total": 29636
+    },
+    "failure": "USAGE_LIMIT"
+  },
+  "budgetPaused": true,
+  "toolExecutions": 0,
+  "followups": 0
+}

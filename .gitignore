@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env*
+!.env.example
+*.pem
+*.key
+.idea/
+.playwright/
+coverage/
+
+build/
+.DS_Store
+
+# Local billing evidence
+validation/m1/*-billing.json

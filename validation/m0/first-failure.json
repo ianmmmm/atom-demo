@@ -1,0 +1,97 @@
+{
+  "started": "2026-12-23T09:30:30.554Z",
+  "browser": "151.0.7922.34",
+  "hashes": {
+    "v1": "41063e0d8dc74d5dda9a092bb918b65e224cf67612872eb81ef85e4df7846d19",
+    "v2": "5c8d8396a71f8f01704d37c162b78e02fe31f28cdbb282681885a6775c1148d5",
+    "form": "d6031cac3dbd1e1b236b90e20667e62c3f2f5da9ba4db69cc272588ed841c4e6"
+  },
+  "results": [
+    {
+      "name": "same-key-project-isolation",
+      "passed": true,
+      "ms": 13,
+      "result": {
+        "key": "todos",
+        "one": "2b82e03b90865601fc76fe17f55f410d8483d278ab9dc255a6b67b279218c050",
+        "two": "3ca3d8ec10f39fe69b0d824ebb7e81fdc96d0cbb7a25372ae836f92dc841e444"
+      }
+    },
+    {
+      "name": "writer-lock",
+      "passed": true,
+      "ms": 44,
+      "result": "locked"
+    },
+    {
+      "name": "clear-error",
+      "passed": true,
+      "ms": 134,
+      "result": {
+        "rejected": "fixture-after-clear",
+        "currentHash": "2b82e03b90865601fc76fe17f55f410d8483d278ab9dc255a6b67b279218c050"
+      }
+    },
+    {
+      "name": "clear-silent",
+      "passed": true,
+      "ms": 228,
+      "result": {
+        "rejected": "startup wrote data",
+        "currentHash": "2b82e03b90865601fc76fe17f55f410d8483d278ab9dc255a6b67b279218c050"
+      }
+    },
+    {
+      "name": "slow",
+      "passed": true,
+      "ms": 1933,
+      "result": {
+        "rejected": "startup timeout",
+        "currentHash": "2b82e03b90865601fc76fe17f55f410d8483d278ab9dc255a6b67b279218c050"
+      }
+    },
+    {
+      "name": "stale-during-commit",
+      "passed": true,
+      "ms": 208,
+      "result": {
+        "id": "one",
+        "version": "v1",
+        "slot": "a",
+        "rev": 1,
+        "previous": null,
+        "deleted": false
+      }
+    },
+    {
+      "name": "crash-before",
+      "passed": false,
+      "error": "AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n+ actual - expected\n\n+ []\n- [\n-   [\n-     'todos',\n-     '[{\"title\":\"买牛奶\",\"category\":\"早餐\",\"completed\":true},{\"title\":\"取快递\",\"category\":\"生活\",\"completed\":false}]'\n-   ]\n- ]\n"
+    }
+  ],
+  "interrupts": [
+    {
+      "hard": true,
+      "code": null,
+      "signal": "SIGKILL"
+    },
+    {
+      "hard": false,
+      "code": 0,
+      "signal": null
+    }
+  ],
+  "transport": {
+    "loopback": true,
+    "port": 56388,
+    "hosts": [
+      "desk.localhost",
+      "one-b.preview.localhost",
+      "one-a.preview.localhost",
+      "two-b.preview.localhost",
+      "two-a.preview.localhost"
+    ],
+    "requests": 46,
+    "sink": 0
+  }
+}

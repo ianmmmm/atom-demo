@@ -1,0 +1,222 @@
+> atom-workbench@0.1.0 test
+> npm run build && node --import tsx --test --test-timeout=45000 tests/*.test.ts
+
+
+> atom-workbench@0.1.0 build
+> tsc --noEmit && vite build && tsc -p preview
+
+vite v7.3.8 building client environment for production...
+transforming...
+✓ 32 modules transformed.
+rendering chunks...
+computing gzip size...
+../dist/index.html                   0.44 kB │ gzip:  0.31 kB
+../dist/assets/index-CUB-vPsI.css    4.70 kB │ gzip:  1.74 kB
+../dist/assets/index-5tN_bqnT.js   234.75 kB │ gzip: 74.83 kB
+✓ built in 344ms
+TAP version 13
+# Subtest: CE3 • stable snapshot identities, deterministic pruning, indivisible source and call history
+ok 1 - CE3 • stable snapshot identities, deterministic pruning, indivisible source and call history
+  ---
+  duration_ms: 1.865625
+  type: 'test'
+  ...
+# Subtest: CE/S2 • oversized context and marked credentials are stopped before sending
+ok 2 - CE/S2 • oversized context and marked credentials are stopped before sending
+  ---
+  duration_ms: 76.580375
+  type: 'test'
+  ...
+# Subtest: E3/AR2 • one clarification and explicit demo consent share eight turns, with no replay
+ok 3 - E3/AR2 • one clarification and explicit demo consent share eight turns, with no replay
+  ---
+  duration_ms: 25.84775
+  type: 'test'
+  ...
+# Subtest: E3 • unsafe answers are hidden and cannot grant demo consent
+ok 4 - E3 • unsafe answers are hidden and cannot grant demo consent
+  ---
+  duration_ms: 7.3545
+  type: 'test'
+  ...
+# Subtest: R5 • cancel before receipt, ignore a late response, stop spending on unknown usage
+ok 5 - R5 • cancel before receipt, ignore a late response, stop spending on unknown usage
+  ---
+  duration_ms: 5.896917
+  type: 'test'
+  ...
+# Subtest: R6 • late model, late probe, platform failure and revoked policy cannot advance
+ok 6 - R6 • late model, late probe, platform failure and revoked policy cannot advance
+  ---
+  duration_ms: 56.04075
+  type: 'test'
+  ...
+# Subtest: S7 • the last global turn is finish-only, a fresh session does not replenish it, default startup is closed
+ok 7 - S7 • the last global turn is finish-only, a fresh session does not replenish it, default startup is closed
+  ---
+  duration_ms: 11.452209
+  type: 'test'
+  ...
+# Subtest: Transport • injected HTTPS transport refuses redirects, wrong media, oversize and credential echo without retry
+ok 8 - Transport • injected HTTPS transport refuses redirects, wrong media, oversize and credential echo without retry
+  ---
+  duration_ms: 12.738083
+  type: 'test'
+  ...
+# Subtest: R1/R3 • reused response or call identity cannot dispatch a second action
+ok 9 - R1/R3 • reused response or call identity cannot dispatch a second action
+  ---
+  duration_ms: 21.884375
+  type: 'test'
+  ...
+# Subtest: R4/DM1 • stopping after a failed startup requires explicit retry in a linked task
+ok 10 - R4/DM1 • stopping after a failed startup requires explicit retry in a linked task
+  ---
+  duration_ms: 19.404166
+  type: 'test'
+  ...
+# Subtest: R2 • replacing a successful candidate invalidates the startup result, even on report replay
+ok 11 - R2 • replacing a successful candidate invalidates the startup result, even on report replay
+  ---
+  duration_ms: 8.500375
+  type: 'test'
+  ...
+# Subtest: E3 • a forged approval cannot grant consent, even when the reason allows a demo
+ok 12 - E3 • a forged approval cannot grant consent, even when the reason allows a demo
+  ---
+  duration_ms: 3.771542
+  type: 'test'
+  ...
+# Subtest: Budget • fail closed across sessions on excess usage
+ok 13 - Budget • fail closed across sessions on excess usage
+  ---
+  duration_ms: 5.782375
+  type: 'test'
+  ...
+# Subtest: Budget • outstanding reservations, daily ceiling and sliding session window
+ok 14 - Budget • outstanding reservations, daily ceiling and sliding session window
+  ---
+  duration_ms: 0.141417
+  type: 'test'
+  ...
+# Subtest: only the configured desk can issue sessions and retrieve verified examples
+ok 15 - only the configured desk can issue sessions and retrieve verified examples
+  ---
+  duration_ms: 78.791375
+  type: 'test'
+  ...
+# Subtest: client assets do not contain deployment configuration or the environment canary
+ok 16 - client assets do not contain deployment configuration or the environment canary
+  ---
+  duration_ms: 8.239083
+  type: 'test'
+  ...
+# Subtest: archive • a claimed candidate renders in Chromium before the test relays its observation
+ok 17 - archive • a claimed candidate renders in Chromium before the test relays its observation
+  ---
+  duration_ms: 1014.938875
+  type: 'test'
+  ...
+# Subtest: real Chromium • archive operations, isolated origins and bounded recovery
+    # Subtest: M1-01 • no live generation, source and rendered actions agree
+    ok 1 - M1-01 • no live generation, source and rendered actions agree
+      ---
+      duration_ms: 459.2065
+      type: 'test'
+      ...
+# Chromium 151.0.7922.34 requests 26
+    # Subtest: M1-05 • same storage key, different apps, native submit and reload
+    ok 2 - M1-05 • same storage key, different apps, native submit and reload
+      ---
+      duration_ms: 2713.291291
+      type: 'test'
+      ...
+    1..2
+ok 18 - real Chromium • archive operations, isolated origins and bounded recovery
+  ---
+  duration_ms: 3680.004958
+  type: 'test'
+  ...
+# Subtest: S5 • exact bytes, size and UTF-8
+ok 19 - S5 • exact bytes, size and UTF-8
+  ---
+  duration_ms: 0.662958
+  type: 'test'
+  ...
+# Subtest: S5/S6 • hostile inputs, bounded stalls and recovery
+    # Subtest: S5 • bind parent, document nonce, hash and a single delivery
+    ok 1 - S5 • bind parent, document nonce, hash and a single delivery
+      ---
+      duration_ms: 221.511208
+      type: 'test'
+      ...
+    # Subtest: S5 • controlled sink receives no fetch, form or top navigation
+    ok 2 - S5 • controlled sink receives no fetch, form or top navigation
+      ---
+      duration_ms: 581.314333
+      type: 'test'
+      ...
+    # Subtest: S6 • error, invalid messages and large storage evict only that instance
+    ok 3 - S6 • error, invalid messages and large storage evict only that instance
+      ---
+      duration_ms: 597.790291
+      type: 'test'
+      ...
+    # Subtest: S6 • cap well-formed storage notifications
+    ok 4 - S6 • cap well-formed storage notifications
+      ---
+      duration_ms: 149.879125
+      type: 'test'
+      ...
+# { timeoutObservedMs: 5855, reopenMs: 277 }
+    # Subtest: S6 • reject late success, reopen read-only, start a clean instance
+    ok 5 - S6 • reject late success, reopen read-only, start a clean instance
+      ---
+      duration_ms: 7109.904125
+      type: 'test'
+      ...
+    1..5
+ok 20 - S5/S6 • hostile inputs, bounded stalls and recovery
+  ---
+  duration_ms: 9163.562625
+  type: 'test'
+  ...
+# Subtest: L1/L4 • six autonomous turns with a repair, a fresh probe and paired evidence
+ok 21 - L1/L4 • six autonomous turns with a repair, a fresh probe and paired evidence
+  ---
+  duration_ms: 100.527125
+  type: 'test'
+  ...
+# Subtest: L3 • syntax failure is diagnostic, never a probe or an automatic repair
+ok 22 - L3 • syntax failure is diagnostic, never a probe or an automatic repair
+  ---
+  duration_ms: 10.096709
+  type: 'test'
+  ...
+# Subtest: L5 • malformed, mixed, duplicate keys, denial, wrong model and missing usage do not dispatch
+ok 23 - L5 • malformed, mixed, duplicate keys, denial, wrong model and missing usage do not dispatch
+  ---
+  duration_ms: 120.745833
+  type: 'test'
+  ...
+# Subtest: R2/R6 • stale evidence, repeated actions, write cap and last-turn restrictions
+ok 24 - R2/R6 • stale evidence, repeated actions, write cap and last-turn restrictions
+  ---
+  duration_ms: 65.652416
+  type: 'test'
+  ...
+# Subtest: R3/S1 • idempotent create and claim, no cross-session access or replay after cancellation
+ok 25 - R3/S1 • idempotent create and claim, no cross-session access or replay after cancellation
+  ---
+  duration_ms: 4.940875
+  type: 'test'
+  ...
+1..25
+# tests 32
+# suites 0
+# pass 32
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 9719.398

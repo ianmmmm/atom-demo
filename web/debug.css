@@ -1,0 +1,113 @@
+.topbar .debugButton {
+  flex: none;
+  gap: 6px;
+  font-size: 13px;
+  padding: 4px 8px;
+}
+.debugButton span {
+  font: bold 13px monospace;
+}
+.topbar .debugButton[aria-pressed='true'],
+.debugPanel button[aria-pressed='true'] {
+  color: var(--blue);
+  background: #eaf0ff;
+}
+.createPage .debugButton {
+  margin-left: auto;
+}
+dialog.debugPanel {
+  padding: 22px 24px;
+  border: none;
+  border-radius: 18px;
+  width: min(900px, 94vw);
+  max-width: 94vw;
+  max-height: 92dvh;
+  color: #171e32;
+  font-weight: 400;
+  text-align: left;
+}
+dialog.debugPanel::backdrop {
+  background: #101b3570;
+}
+.debugPanel p,
+.debugPanel small {
+  color: var(--soft);
+  font-size: 13px;
+}
+.debugHead,
+.debugTabs,
+.debugTurns,
+.debugHead label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.debugHead h2 {
+  font-size: 19px;
+  margin: 0 auto 0 0;
+}
+.debugHead label {
+  font-size: 14px;
+  cursor: pointer;
+}
+.debugHead input {
+  accent-color: var(--blue);
+  width: 17px;
+  height: 17px;
+}
+.debugTurns {
+  margin-top: 14px;
+  border-block: 1px solid var(--line);
+  padding-block: 6px;
+}
+.debugTurns small,
+.debugTabs button:nth-child(3) {
+  margin-left: auto;
+}
+.debugTabs {
+  margin-block: 8px;
+}
+.debugPanel button {
+  padding: 5px 12px;
+}
+.debugEmpty {
+  margin-top: 16px;
+  padding: 16px;
+  background: var(--fill);
+  border-radius: 10px;
+}
+dialog.debugPanel pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #121c30;
+  color: #e1ecff;
+  font:
+    13px/1.65 ui-monospace,
+    monospace;
+  padding: 16px;
+  height: clamp(130px, 52dvh, 560px);
+  overflow: auto;
+  border-radius: 10px;
+}
+@media (max-width: 620px) {
+  .debugButton span {
+    display: none;
+  }
+  dialog.debugPanel {
+    padding: 14px;
+  }
+  .debugPanel button {
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+  .debugPanel .debugHead h2 {
+    font-size: 16px;
+  }
+  .debugTabs {
+    gap: 3px;
+  }
+  .workspace .topbar .debugButton {
+    padding-inline: 3px;
+  }
+}

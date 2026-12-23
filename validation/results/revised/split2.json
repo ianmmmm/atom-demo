@@ -1,0 +1,33 @@
+{
+  "id": "split2",
+  "created": "2026-12-23T08:51:46.359948Z",
+  "model": "qwen3:4b-instruct-2507-q4_K_M",
+  "stop": "stop",
+  "inTokens": 308,
+  "outTokens": 145,
+  "ms": 4936,
+  "sha256": "98478b163957199b15f3ef012159358de13feb493f5d30b397ce1e1d60a9d1bb",
+  "error": "",
+  "request": {
+    "model": "qwen3:4b-instruct-2507-q4_K_M",
+    "stream": false,
+    "messages": [
+      {
+        "role": "system",
+        "content": "生成可直接运行的原生 JavaScript 脚本。宿主提供空的 DOM 元素 root、数组 initial、保存函数 save(rows)。页面初始没有任何其他元素。第一行必须从 root.innerHTML = 开始，用静态模板一次创建页面所有按钮、输入框、列表容器，之后再绑定事件。不要输出外层函数、解释、Markdown。禁止联网、导入、存储、访问父页、重新定义 save。用户内容用 textContent。示例格式（与本题无关）：\nroot.innerHTML = '<input id=\"name\"><button id=\"hello\">打招呼</button><div id=\"msg\"></div>';\nconst byId = id => root.querySelector('#'+id);\nbyId('hello').onclick = () => { byId('msg').textContent = byId('name').value; };\n待办类应用使用 let items = initial; 追加新记录，调用宿主 save(items) 后只重绘列表。按数组原始索引绑定每行事件，不能按文字匹配。测验重置时得分置空字符串。严格按需求的 id 和标签实现。脚本必须完整。第一行先创建全部静态控件。"
+      },
+      {
+        "role": "user",
+        "content": "AA 分账器。数字输入框总额 #amount 和人数 #people。点击按钮 #calc 更新 div#result，内容仅为每人金额，固定两位小数。人数小于等于0时显示“人数无效”。"
+      }
+    ],
+    "options": {
+      "temperature": 0.55,
+      "seed": 102,
+      "num_ctx": 8192,
+      "num_predict": 2304
+    }
+  },
+  "raw": "root.innerHTML = '<input id=\"amount\" placeholder=\"输入总额\"><input id=\"people\" placeholder=\"输入人数\"><button id=\"calc\">计算</button><div id=\"result\"></div>';\nconst byId = id => root.querySelector('#' + id);\nbyId('calc').onclick = () => {\n  const amount = byId('amount').value;\n  const people = parseInt(byId('people').value);\n  if (people <= 0) {\n    byId('result').textContent = '人数无效';\n  } else {\n    const perPerson = (parseFloat(amount) || 0) / people;\n    byId('result').textContent = perPerson.toFixed(2);\n  }\n};",
+  "code": "root.innerHTML = '<input id=\"amount\" placeholder=\"输入总额\"><input id=\"people\" placeholder=\"输入人数\"><button id=\"calc\">计算</button><div id=\"result\"></div>';\nconst byId = id => root.querySelector('#' + id);\nbyId('calc').onclick = () => {\n  const amount = byId('amount').value;\n  const people = parseInt(byId('people').value);\n  if (people <= 0) {\n    byId('result').textContent = '人数无效';\n  } else {\n    const perPerson = (parseFloat(amount) || 0) / people;\n    byId('result').textContent = perPerson.toFixed(2);\n  }\n};"
+}

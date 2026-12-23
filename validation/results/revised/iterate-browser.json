@@ -1,0 +1,101 @@
+{
+  "version": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/151.0.7922.34 Safari/537.36",
+  "arguments": [
+    "iterate",
+    "--revised",
+    "--fix1",
+    "--fix2",
+    "--fix3"
+  ],
+  "rows": [
+    {
+      "name": "iteration-and-undo",
+      "pass": false,
+      "reason": "AssertionError [ERR_ASSERTION]: The input did not match the regular expression /生活/. Input:\n\n'取快递删除'\n",
+      "errors": []
+    },
+    {
+      "name": "category-storage",
+      "pass": true,
+      "result": [
+        {
+          "text": "买牛奶",
+          "done": true
+        },
+        {
+          "text": "取快递",
+          "done": false,
+          "category": "生活"
+        }
+      ]
+    },
+    {
+      "name": "category-render",
+      "pass": false,
+      "reason": "AssertionError [ERR_ASSERTION]: The input did not match the regular expression /生活/. Input:\n\n'取快递删除'\n",
+      "errors": []
+    },
+    {
+      "name": "filtered-delete",
+      "pass": false,
+      "reason": "AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n    {\n+     category: '生活',\n+     done: false,\n+     text: '取快递'\n-     done: true,\n-     text: '买牛奶'\n    }\n  ]\n",
+      "errors": []
+    },
+    {
+      "name": "rejected-copy-did-not-affect-original",
+      "pass": true,
+      "result": [
+        {
+          "text": "买牛奶",
+          "done": true
+        },
+        {
+          "text": "取快递",
+          "done": false,
+          "category": "生活"
+        }
+      ]
+    },
+    {
+      "name": "count-and-reload",
+      "pass": true,
+      "result": [
+        {
+          "text": "买牛奶",
+          "done": true
+        },
+        {
+          "text": "取快递",
+          "done": false,
+          "category": "生活"
+        },
+        {
+          "text": "买咖啡",
+          "done": false,
+          "category": "饮食"
+        }
+      ]
+    },
+    {
+      "name": "host-code-only-undo",
+      "pass": true,
+      "result": [
+        {
+          "text": "买牛奶",
+          "done": true
+        },
+        {
+          "text": "取快递",
+          "done": false,
+          "category": "生活"
+        },
+        {
+          "text": "买咖啡",
+          "done": false,
+          "category": "饮食"
+        }
+      ]
+    }
+  ],
+  "blocked": []
+}

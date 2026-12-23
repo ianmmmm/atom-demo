@@ -1,0 +1,33 @@
+{
+  "id": "todo2",
+  "created": "2026-12-23T08:51:41.42354Z",
+  "model": "qwen3:4b-instruct-2507-q4_K_M",
+  "stop": "stop",
+  "inTokens": 340,
+  "outTokens": 345,
+  "ms": 23666,
+  "sha256": "560db000f5c1027e4afb4419a3cf23e22fffddc15fbcea0a4eceac801249282b",
+  "error": "",
+  "request": {
+    "model": "qwen3:4b-instruct-2507-q4_K_M",
+    "stream": false,
+    "messages": [
+      {
+        "role": "system",
+        "content": "生成可直接运行的原生 JavaScript 脚本。宿主提供空的 DOM 元素 root、数组 initial、保存函数 save(rows)。页面初始没有任何其他元素。第一行必须从 root.innerHTML = 开始，用静态模板一次创建页面所有按钮、输入框、列表容器，之后再绑定事件。不要输出外层函数、解释、Markdown。禁止联网、导入、存储、访问父页、重新定义 save。用户内容用 textContent。示例格式（与本题无关）：\nroot.innerHTML = '<input id=\"name\"><button id=\"hello\">打招呼</button><div id=\"msg\"></div>';\nconst byId = id => root.querySelector('#'+id);\nbyId('hello').onclick = () => { byId('msg').textContent = byId('name').value; };\n待办类应用使用 let items = initial; 追加新记录，调用宿主 save(items) 后只重绘列表。按数组原始索引绑定每行事件，不能按文字匹配。测验重置时得分置空字符串。严格按需求的 id 和标签实现。脚本必须完整。第一行先创建全部静态控件。"
+      },
+      {
+        "role": "user",
+        "content": "待办清单。文本框 #title 和按钮 #add 添加非空待办。每项是一个 li，含文字、一个完成状态 checkbox 和删除 button。支持勾选、取消和删除。用 initial 恢复已有记录。每次增删改调用 save(items)，格式 [{text:string,done:boolean}]，必须保留旧记录和额外字段。"
+      }
+    ],
+    "options": {
+      "temperature": 0.55,
+      "seed": 102,
+      "num_ctx": 8192,
+      "num_predict": 2304
+    }
+  },
+  "raw": "root.innerHTML = '<input id=\"title\" placeholder=\"输入待办事项\"><button id=\"add\">添加</button><ul id=\"list\"></ul>';\nlet items = initial;\n\nconst byId = id => root.querySelector('#' + id);\nconst listEl = byId('list');\n\n// 重置函数：清空所有项，恢复 initial 数据\nfunction reset() {\n    items = initial;\n    render();\n}\n\n// 渲染列表\nfunction render() {\n    listEl.innerHTML = '';\n    items.forEach((item, index) => {\n        const li = document.createElement('li');\n        const textSpan = document.createElement('span');\n        textSpan.textContent = item.text;\n        textSpan.style.marginRight = '10px';\n        const checkbox = document.createElement('input');\n        checkbox.type = 'checkbox';\n        checkbox.checked = item.done;\n        checkbox.addEventListener('change', () => {\n            items[index].done = checkbox.checked;\n            save(items);\n            render();\n        });\n        const deleteBtn = document.createElement('button');\n        deleteBtn.textContent = '删除';\n        deleteBtn.addEventListener('click', () => {\n            items.splice(index, 1);\n            save(items);\n            render();\n        });\n        li.appendChild(checkbox);\n        li.appendChild(textSpan);\n        li.appendChild(deleteBtn);\n        listEl.appendChild(li);\n    });\n}\n\n// 添加待办\nbyId('add').onclick = () => {\n    const title = byId('title').value.trim();\n    if (title) {\n        items.push({ text: title, done: false });\n        save(items);\n        render();\n        byId('title').value = '';\n    }\n};\n\n// 初始化渲染\nrender();",
+  "code": "root.innerHTML = '<input id=\"title\" placeholder=\"输入待办事项\"><button id=\"add\">添加</button><ul id=\"list\"></ul>';\nlet items = initial;\n\nconst byId = id => root.querySelector('#' + id);\nconst listEl = byId('list');\n\n// 重置函数：清空所有项，恢复 initial 数据\nfunction reset() {\n    items = initial;\n    render();\n}\n\n// 渲染列表\nfunction render() {\n    listEl.innerHTML = '';\n    items.forEach((item, index) => {\n        const li = document.createElement('li');\n        const textSpan = document.createElement('span');\n        textSpan.textContent = item.text;\n        textSpan.style.marginRight = '10px';\n        const checkbox = document.createElement('input');\n        checkbox.type = 'checkbox';\n        checkbox.checked = item.done;\n        checkbox.addEventListener('change', () => {\n            items[index].done = checkbox.checked;\n            save(items);\n            render();\n        });\n        const deleteBtn = document.createElement('button');\n        deleteBtn.textContent = '删除';\n        deleteBtn.addEventListener('click', () => {\n            items.splice(index, 1);\n            save(items);\n            render();\n        });\n        li.appendChild(checkbox);\n        li.appendChild(textSpan);\n        li.appendChild(deleteBtn);\n        listEl.appendChild(li);\n    });\n}\n\n// 添加待办\nbyId('add').onclick = () => {\n    const title = byId('title').value.trim();\n    if (title) {\n        items.push({ text: title, done: false });\n        save(items);\n        render();\n        byId('title').value = '';\n    }\n};\n\n// 初始化渲染\nrender();"
+}

@@ -1,0 +1,193 @@
+{
+  "started": "2026-12-23T09:35:46.038Z",
+  "browser": "151.0.7922.34",
+  "hashes": {
+    "v1": "41063e0d8dc74d5dda9a092bb918b65e224cf67612872eb81ef85e4df7846d19",
+    "v2": "5c8d8396a71f8f01704d37c162b78e02fe31f28cdbb282681885a6775c1148d5",
+    "form": "d6031cac3dbd1e1b236b90e20667e62c3f2f5da9ba4db69cc272588ed841c4e6"
+  },
+  "results": [
+    {
+      "name": "same-key-project-isolation",
+      "passed": true,
+      "ms": 7,
+      "result": {
+        "key": "todos",
+        "one": "2b82e03b90865601fc76fe17f55f410d8483d278ab9dc255a6b67b279218c050",
+        "two": "3ca3d8ec10f39fe69b0d824ebb7e81fdc96d0cbb7a25372ae836f92dc841e444"
+      }
+    },
+    {
+      "name": "writer-lock",
+      "passed": true,
+      "ms": 47,
+      "result": "locked"
+    },
+    {
+      "name": "normal-restart",
+      "passed": true,
+      "ms": 305,
+      "result": {
+        "one": "2b82e03b90865601fc76fe17f55f410d8483d278ab9dc255a6b67b279218c050",
+        "two": "3ca3d8ec10f39fe69b0d824ebb7e81fdc96d0cbb7a25372ae836f92dc841e444"
+      }
+    },
+    {
+      "name": "clear-error",
+      "passed": true,
+      "ms": 143,
+      "result": {
+        "rejected": "fixture-after-clear",
+        "currentHash": "2b82e03b90865601fc76fe17f55f410d8483d278ab9dc255a6b67b279218c050"
+      }
+    },
+    {
+      "name": "clear-silent",
+      "passed": true,
+      "ms": 238,
+      "result": {
+        "rejected": "startup wrote data",
+        "currentHash": "2b82e03b90865601fc76fe17f55f410d8483d278ab9dc255a6b67b279218c050"
+      }
+    },
+    {
+      "name": "slow",
+      "passed": true,
+      "ms": 1944,
+      "result": {
+        "rejected": "startup timeout",
+        "currentHash": "2b82e03b90865601fc76fe17f55f410d8483d278ab9dc255a6b67b279218c050"
+      }
+    },
+    {
+      "name": "stale-during-commit",
+      "passed": true,
+      "ms": 222,
+      "result": {
+        "id": "one",
+        "version": "v1",
+        "slot": "a",
+        "rev": 1,
+        "previous": null,
+        "deleted": false,
+        "mirror": [
+          [
+            "todos",
+            "[{\"title\":\"买牛奶\",\"category\":\"早餐\",\"completed\":true},{\"title\":\"取快递\",\"category\":\"生活\",\"completed\":false}]"
+          ]
+        ],
+        "checkpoint": null
+      }
+    },
+    {
+      "name": "crash-before-fresh",
+      "passed": true,
+      "ms": 543,
+      "result": {
+        "cut": "before",
+        "version": "v1",
+        "rev": 1,
+        "slot": "a",
+        "rawMatch": false,
+        "recoveredHash": "169ed4927a856023a93615ed7debe4ced24ba8652b73a541277a57ffd0378d4f",
+        "expectedHash": "169ed4927a856023a93615ed7debe4ced24ba8652b73a541277a57ffd0378d4f",
+        "otherKeysAtRestart": 0,
+        "otherCleared": true
+      }
+    },
+    {
+      "name": "crash-before",
+      "passed": true,
+      "ms": 415,
+      "result": {
+        "cut": "before",
+        "version": "v1",
+        "rev": 1,
+        "slot": "a",
+        "rawMatch": true,
+        "recoveredHash": "2b82e03b90865601fc76fe17f55f410d8483d278ab9dc255a6b67b279218c050",
+        "expectedHash": "2b82e03b90865601fc76fe17f55f410d8483d278ab9dc255a6b67b279218c050",
+        "otherKeysAtRestart": 0,
+        "otherCleared": true
+      }
+    },
+    {
+      "name": "crash-after-handoff",
+      "passed": true,
+      "ms": 397,
+      "result": {
+        "rawMatch": false,
+        "expected": "2b82e03b90865601fc76fe17f55f410d8483d278ab9dc255a6b67b279218c050",
+        "preservedAlternative": true
+      }
+    },
+    {
+      "name": "crash-after-add-ack",
+      "passed": true,
+      "ms": 332,
+      "result": {
+        "records": 3,
+        "hash": "169ed4927a856023a93615ed7debe4ced24ba8652b73a541277a57ffd0378d4f"
+      }
+    },
+    {
+      "name": "crash-after-delete-ack",
+      "passed": true,
+      "ms": 311,
+      "result": {
+        "records": 2,
+        "hash": "2b82e03b90865601fc76fe17f55f410d8483d278ab9dc255a6b67b279218c050"
+      }
+    }
+  ],
+  "interrupts": [
+    {
+      "hard": false,
+      "code": 0,
+      "signal": null
+    },
+    {
+      "hard": true,
+      "code": null,
+      "signal": "SIGKILL"
+    },
+    {
+      "hard": true,
+      "code": null,
+      "signal": "SIGKILL"
+    },
+    {
+      "hard": true,
+      "code": null,
+      "signal": "SIGKILL"
+    },
+    {
+      "hard": true,
+      "code": null,
+      "signal": "SIGKILL"
+    },
+    {
+      "hard": true,
+      "code": null,
+      "signal": "SIGKILL"
+    },
+    {
+      "hard": false,
+      "code": 0,
+      "signal": null
+    }
+  ],
+  "transport": {
+    "loopback": true,
+    "port": 57739,
+    "hosts": [
+      "desk.localhost",
+      "one-a.preview.localhost",
+      "one-b.preview.localhost",
+      "two-a.preview.localhost",
+      "two-b.preview.localhost"
+    ],
+    "requests": 126,
+    "sink": 0
+  }
+}

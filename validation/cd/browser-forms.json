@@ -1,0 +1,384 @@
+{
+  "version": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/151.0.7922.34 Safari/537.36",
+  "forms": true,
+  "rows": [
+    {
+      "arm": "C",
+      "name": "todo1",
+      "pass": true,
+      "result": [
+        {
+          "text": "买牛奶删除",
+          "done": true
+        }
+      ]
+    },
+    {
+      "arm": "C",
+      "name": "todo2",
+      "pass": true,
+      "result": [
+        {
+          "text": "买牛奶删除",
+          "done": true
+        }
+      ]
+    },
+    {
+      "arm": "C",
+      "name": "todo3",
+      "pass": true,
+      "result": [
+        {
+          "text": "买牛奶删除",
+          "done": true
+        }
+      ]
+    },
+    {
+      "arm": "C",
+      "name": "split1",
+      "pass": true,
+      "result": {
+        "numericInputs": 2
+      }
+    },
+    {
+      "arm": "C",
+      "name": "split2",
+      "pass": true,
+      "result": {
+        "numericInputs": 2
+      }
+    },
+    {
+      "arm": "C",
+      "name": "split3",
+      "pass": true,
+      "result": {
+        "numericInputs": 2
+      }
+    },
+    {
+      "arm": "C",
+      "name": "quiz1",
+      "pass": true,
+      "result": {
+        "numericInputs": 3
+      }
+    },
+    {
+      "arm": "C",
+      "name": "quiz2",
+      "pass": true,
+      "result": {
+        "numericInputs": 3
+      }
+    },
+    {
+      "arm": "C",
+      "name": "quiz3",
+      "pass": true,
+      "result": {
+        "numericInputs": 3
+      }
+    },
+    {
+      "arm": "C",
+      "name": "isolation",
+      "pass": true,
+      "result": {
+        "restrictions": [
+          "SecurityError",
+          "TypeError"
+        ],
+        "separateProjects": true
+      }
+    },
+    {
+      "arm": "C",
+      "name": "three-edits-restart-undo",
+      "pass": true,
+      "result": {
+        "before": [
+          {
+            "text": "买牛奶删除",
+            "done": true
+          },
+          {
+            "text": "取快递 分类：生活删除",
+            "done": false
+          },
+          {
+            "text": "买咖啡 分类：饮食删除",
+            "done": false
+          }
+        ],
+        "restarted": true,
+        "undoVisible": [
+          {
+            "text": "取快递 分类：生活删除",
+            "done": false
+          },
+          {
+            "text": "买咖啡 分类：饮食删除",
+            "done": false
+          }
+        ]
+      }
+    },
+    {
+      "arm": "C",
+      "name": "filtered-delete-2",
+      "pass": true,
+      "result": {
+        "after": [
+          {
+            "text": "买牛奶 分类：早餐删除",
+            "done": true
+          }
+        ],
+        "duplicateDelete": true,
+        "changed": [
+          {
+            "text": "买牛奶 分类：早餐删除",
+            "done": true
+          },
+          {
+            "text": "取快递 分类：生活删除",
+            "done": true
+          }
+        ]
+      }
+    },
+    {
+      "arm": "C",
+      "name": "filtered-delete-3",
+      "pass": true,
+      "result": {
+        "after": [
+          {
+            "text": "买牛奶 分类：早餐删除",
+            "done": true
+          }
+        ],
+        "duplicateDelete": true,
+        "changed": [
+          {
+            "text": "买牛奶 分类：早餐删除",
+            "done": true
+          },
+          {
+            "text": "取快递 分类：生活删除",
+            "done": true
+          }
+        ]
+      }
+    },
+    {
+      "arm": "C",
+      "name": "no-platform",
+      "pass": true,
+      "result": [
+        {
+          "text": "买牛奶删除",
+          "done": true
+        }
+      ]
+    },
+    {
+      "arm": "D",
+      "name": "todo1",
+      "pass": true,
+      "result": [
+        {
+          "text": "买牛奶删除",
+          "done": true
+        }
+      ]
+    },
+    {
+      "arm": "D",
+      "name": "todo2",
+      "pass": true,
+      "result": [
+        {
+          "text": "买牛奶删除",
+          "done": true
+        }
+      ]
+    },
+    {
+      "arm": "D",
+      "name": "todo3",
+      "pass": true,
+      "result": [
+        {
+          "text": "买牛奶删除",
+          "done": true
+        }
+      ]
+    },
+    {
+      "arm": "D",
+      "name": "split1",
+      "pass": true,
+      "result": {
+        "numericInputs": 2
+      }
+    },
+    {
+      "arm": "D",
+      "name": "split2",
+      "pass": true,
+      "result": {
+        "numericInputs": 2
+      }
+    },
+    {
+      "arm": "D",
+      "name": "split3",
+      "pass": true,
+      "result": {
+        "numericInputs": 2
+      }
+    },
+    {
+      "arm": "D",
+      "name": "quiz1",
+      "pass": true,
+      "result": {
+        "numericInputs": 3
+      }
+    },
+    {
+      "arm": "D",
+      "name": "quiz2",
+      "pass": true,
+      "result": {
+        "numericInputs": 3
+      }
+    },
+    {
+      "arm": "D",
+      "name": "quiz3",
+      "pass": true,
+      "result": {
+        "numericInputs": 3
+      }
+    },
+    {
+      "arm": "D",
+      "name": "isolation",
+      "pass": true,
+      "result": {
+        "restrictions": [
+          "SecurityError",
+          "TypeError"
+        ],
+        "separateProjects": true
+      }
+    },
+    {
+      "arm": "D",
+      "name": "three-edits-restart-undo",
+      "pass": true,
+      "result": {
+        "before": [
+          {
+            "text": "买牛奶删除",
+            "done": true
+          },
+          {
+            "text": "取快递【生活】删除",
+            "done": false
+          },
+          {
+            "text": "买咖啡【饮食】删除",
+            "done": false
+          }
+        ],
+        "restarted": true,
+        "undoVisible": [
+          {
+            "text": "取快递【生活】删除",
+            "done": false
+          },
+          {
+            "text": "买咖啡【饮食】删除",
+            "done": false
+          }
+        ]
+      }
+    },
+    {
+      "arm": "D",
+      "name": "filtered-delete-2",
+      "pass": true,
+      "result": {
+        "after": [
+          {
+            "text": "买牛奶【早餐】删除",
+            "done": true
+          }
+        ],
+        "duplicateDelete": true,
+        "changed": [
+          {
+            "text": "买牛奶【早餐】删除",
+            "done": true
+          },
+          {
+            "text": "取快递【生活】删除",
+            "done": true
+          }
+        ]
+      }
+    },
+    {
+      "arm": "D",
+      "name": "filtered-delete-3",
+      "pass": true,
+      "result": {
+        "after": [
+          {
+            "text": "买牛奶【早餐】删除",
+            "done": true
+          }
+        ],
+        "duplicateDelete": true,
+        "changed": [
+          {
+            "text": "买牛奶【早餐】删除",
+            "done": true
+          },
+          {
+            "text": "取快递【生活】删除",
+            "done": true
+          }
+        ]
+      }
+    },
+    {
+      "arm": "D",
+      "name": "no-platform",
+      "pass": false,
+      "reason": "TimeoutError: locator.waitFor: Timeout 2500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('iframe').contentFrame().locator('li').filter({ hasText: '买牛奶' }).first() to be visible\u001b[22m\n",
+      "errors": [
+        "store is not defined"
+      ]
+    },
+    {
+      "arm": "D",
+      "name": "portable-adapter",
+      "pass": true,
+      "result": [
+        {
+          "text": "买牛奶删除",
+          "done": true
+        }
+      ]
+    }
+  ],
+  "blocked": []
+}
