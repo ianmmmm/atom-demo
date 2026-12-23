@@ -2,18 +2,20 @@
 
 [Demo 简要说明](DEMO.md)概述了实现思路、关键取舍、验收结果和后续优先级。
 
-## Northflank 在线部署
+## 在线部署
 
-使用一个 Combined Service 连接 GitHub 的 `main` 分支，构建方式选 Dockerfile，构建目录为仓库根目录。只需一个实例，会话与在途任务保存在内存中。重启会中断在途任务，已保存的作品留在原浏览器。
+**Render**　选择 New Web Service，使用 [公开仓库](https://github.com/ianmmmm/atom-demo) 的 `main` 分支、Docker 运行环境和 Free 实例。保留根目录的 Dockerfile，Health Check Path 填 `/healthz`。服务自动读取 `RENDER_EXTERNAL_HOSTNAME` 和 `PORT`。公开仓库 URL 部署后，更新代码需手动部署最新提交。免费实例空闲后会休眠，首次访问可能需要约一分钟。
 
-1. 在 Networking 中将容器端口 `8080` 设置为公开 HTTP，访问 Northflank 分配的 HTTPS `*.code.run` 地址。健康检查使用 `GET /healthz`。
-2. 在服务的 **Runtime Variables** 中设置 `API_URL`（HTTPS，路径以 `/v1` 或 `/responses` 结尾）、`MODEL`、`CD_API_KEY`，更新运行实例。请勿把密钥放进 Git、构建参数或前端变量。不要给未审核的 PR 预览环境注入生产密钥。
+**Northflank**　使用一个 Combined Service 连接 GitHub 的 `main` 分支，构建方式选 Dockerfile，将容器端口 `8080` 设置为公开 HTTP，健康检查使用 `GET /healthz`。可用 `PUBLIC_HOSTNAME` 固定域名，不含协议和端口。
+
+1. 使用一个实例，会话与在途任务保存在内存中。重启会中断在途任务，已保存的作品留在原浏览器。
+2. 在服务的环境变量中设置 `API_URL`（HTTPS，路径以 `/v1` 或 `/responses` 结尾）、`MODEL`、`CD_API_KEY`，更新运行实例。请勿把密钥放进 Git、Dockerfile 或前端变量。不要给未审核的 PR 预览环境注入生产密钥。
 3. 三项都留空时可运行 T1 和查看代码，无法生成。缺少部分配置时服务会拒绝启动。打开页面不会调用模型，提交生成或修改才会发起请求。
 4. 首次打开分账器，输入 120 元、3 人，确认每人 40 元。发送“增加 10% 服务费开关”，试用并采用，再刷新、撤销，检查旧版本仍可运行。
 
 **公开体验无登录、无累计调用上限。** 任何访客均可消耗服务端模型额度。建议使用有消费上限的独立密钥，演示结束后撤销。提交会把需求、相关源码与上下文发送给模型服务商，请勿输入敏感资料。
 
-生产服务用 `node server/hosted.js` 启动，使用 Northflank 提供的 HTTPS 入口，无需桌面浏览器、私有域名或外部数据库。预览在不保留同源权限的 iframe 里运行，通过独立 MessageChannel 回传数据。支持 localStorage 的 getItem、setItem、removeItem、clear、key 和 length，数据保存在工作台 IndexedDB 中。生产环境关闭模型调试接口。
+生产服务用 `node server/hosted.js` 启动，使用平台提供的 HTTPS 入口，无需桌面浏览器、私有域名或外部数据库。预览在不保留同源权限的 iframe 里运行，通过独立 MessageChannel 回传数据。支持 localStorage 的 getItem、setItem、removeItem、clear、key 和 length，数据保存在工作台 IndexedDB 中。生产环境关闭模型调试接口。
 
 ## 本地开发
 

@@ -75,7 +75,14 @@ export async function createGateway(
   fixtures?: Sample[],
   agent?: AgentConfig,
   hosted = false,
+  hostname?: string,
 ) {
+  // Never use a forwarded header to decide which public host is trusted.
+  if (hostname !== undefined)
+    ensure(
+      hosted && hostname.length <= 253 && /^(?:[a-z0-9-]{1,63}\.)+[a-z]{2,63}$/.test(hostname),
+      'CONFIG',
+    )
   const app = Fastify({
     logger: false,
     ...(tls ? { https: tls } : {}),
@@ -134,7 +141,10 @@ export async function createGateway(
     const target = req.headers.host ?? ''
     if (hosted && req.method === 'GET' && req.url === '/healthz') return res.send({ ok: true })
     if (req.url.includes('?')) return res.code(404).send()
-    const desk = target === host() || (hosted && /^(?:[a-z0-9-]+\.)+code\.run$/.test(target))
+    const desk =
+      hostname !== undefined
+        ? target === hostname
+        : target === host() || (hosted && /^(?:[a-z0-9-]+\.)+code\.run$/.test(target))
     const preview = hosted
       ? desk && /^\/shell\/[a-f0-9]{64}$/.test(req.url)
       : /^[a-f0-9]{32}\.preview\.localhost:\d+$/.test(target) &&

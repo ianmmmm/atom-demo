@@ -54,3 +54,39 @@ test('Northflank • runtime-only secrets, anonymous session, restricted host an
   assert.equal(res.statusCode, 403)
   assert.match(res.body, /DEBUG_UNAVAILABLE/)
 })
+
+test('Render • serve only the assigned hostname, including the sandbox and anonymous session', async (t) => {
+  const host = 'atom-demo-sample.onrender.com'
+  const origin = 'https://' + host
+  const app = await createGateway(10000, undefined, [], undefined, true, host)
+  t.after(() => app.close())
+  const get = (target: string, url: string) =>
+    app.inject({ url, headers: { host: target, 'x-forwarded-host': host } })
+  assert.equal((await get(host, '/')).statusCode, 200)
+  assert.equal((await get('internal', '/healthz')).statusCode, 200)
+  for (const other of [
+    'other.onrender.com',
+    'other.code.run',
+    host + '.invalid',
+    'desk.localhost:10000',
+  ]) {
+    assert.equal((await get(other, '/')).statusCode, 404)
+  }
+  const shell = await get(host, '/shell/' + 'a'.repeat(64))
+  assert.ok(shell.body.includes('data-desk="' + origin + '"'))
+  const session = (from: string) =>
+    app.inject({
+      url: '/api/session',
+      method: 'POST',
+      headers: { host, origin: from },
+      payload: {},
+    })
+  assert.equal((await session('https://other.onrender.com')).statusCode, 403)
+  const anon = await session(origin)
+  assert.equal(anon.statusCode, 200)
+  assert.equal(anon.json().generation, false)
+  await assert.rejects(
+    createGateway(10000, undefined, [], undefined, true, 'https://wrong.invalid'),
+    /CONFIG/,
+  )
+})
