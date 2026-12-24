@@ -27,11 +27,18 @@ export class Background {
     private config?: AgentConfig,
     private allowedId?: string,
     readonly reviewer?: Dynamic,
+    private readonly publicGeneration = false,
   ) {
+    ensure(!publicGeneration || (store.unified && !allowedId), 'CONFIG')
     ensure(store.background && (store.unified ? reviewer?.collections : !reviewer), 'CONFIG')
   }
-  allowed(owner: string) {
-    return !this.closed && !!this.config && this.allowedId === browserId(owner)
+  /** Public access grants generation only. All reads and writes still require the owning session. */
+  allowed(owner: string): boolean {
+    return (
+      !this.closed &&
+      !!this.config &&
+      (this.publicGeneration || this.allowedId === browserId(owner))
+    )
   }
   /** Only reviewed full-stack jobs use this endpoint. No browser session is sufficient. */
   async review(header: string | undefined, body: unknown) {

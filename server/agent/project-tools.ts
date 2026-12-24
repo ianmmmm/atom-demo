@@ -25,7 +25,7 @@ export type ProjectOptions = {
 const browserInstructions =
   '\n本工作台仅运行纯前端原生 JS 或 React + TypeScript，不支持 Node、持久化、网络或浏览器存储。必须满足 allowedProfiles。游戏和工具优先使用 React，状态保存在内存中。使用本地 CSS 文件并显式导入，不依赖外链。修改时可先 read_project(tree) 获取小工程源码。check_project 同时执行浏览器打包，buildPassed 为真才可交付。'
 const routingInstructions =
-  '\n智能选择：用 select_runtime 从 allowedProfiles 选择满足需求的最简单方案。简单页面或轻量交互用原生 JS，组件化、多状态交互或游戏优先 React。纯前端刷新会丢失状态，不支持存储和网络。明确需要 Node 或单集合云端持久化时选全栈，内置数据接口自动验证，自定义 Node 代码需人工审核，采用后才可保存业务数据。不得把本地状态冒充持久化，不得因应用名称猜测需要后端。关键需求不清先澄清，多表、外部服务或不满足需求时用 unsupported。'
+  '\n智能选择：用 select_runtime 从 allowedProfiles 选择满足需求的最简单方案。简单页面或轻量交互用原生 JS，组件化、多状态交互或游戏优先 React。纯前端刷新会丢失状态，不支持存储和网络。明确需要 Node 或单集合云端持久化时选全栈，内置数据接口自动验证，自定义 Node 代码需人工审核。最新草稿的云端数据与正式数据分开保存，采用时可合并。不得把本地状态冒充持久化，不得因应用名称猜测需要后端。关键需求不清先澄清，多表、外部服务或不满足需求时用 unsupported。'
 const buildInstructions = [
   '本次仅开放 atom-react-node-v1，适合清单类应用，其他业务用 unsupported(scope)。check_project 会在静态检查后申请人工审核、远端构建、验证 Node 接口。失败时根据诊断修复，再重新检查。只有 ok 为 true 才能申请 draft。',
   '严格 TypeScript。共享类型 Row={id:string,title:string,done:boolean} 和 Action={type:"list"}|{type:"add",title:string}|{type:"toggle",id:string}，放在 shared/types.ts。仅支持这三种动作。server/api.ts 导入 import type {Store} from "@atom/server"。默认导出 async function api(action:Action,store:Store<Row>):Promise<Row[]>，add 追加 title 和 done:false，toggle 按 id 反转 done，均 await 后返回 store.list() 原始全量，禁止排序或修改其他字段。',

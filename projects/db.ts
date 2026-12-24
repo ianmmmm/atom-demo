@@ -10,8 +10,19 @@ export interface Database {
   transaction<T>(work: (sql: Sql) => Promise<T>): Promise<T>
 }
 
-const schemas = { versions: 'b3', collections: 'b33', background: 'b34', unified: 'b35' } as const
+const schemas = {
+  versions: 'b3',
+  collections: 'b33',
+  background: 'b34',
+  unified: 'b35',
+  production: 'atom_demo',
+} as const
 export type Schema = keyof typeof schemas
+/** Apply the shared DDL to a fixed deployment namespace. No environment text enters SQL. */
+export function unifiedDDL(script: string, schema: 'unified' | 'production'): string {
+  return script.replace(/\bb35\b/g, schemas[schema])
+}
+
 /** Select a fixed schema, keeping temporary objects out of the trusted namespace. */
 export function searchPath(schema: Schema): string {
   return 'SET LOCAL search_path TO pg_catalog,' + schemas[schema] + ',pg_temp'

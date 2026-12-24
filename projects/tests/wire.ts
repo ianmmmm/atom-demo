@@ -1,4 +1,4 @@
-import { searchPath } from '../db.ts'
+import { searchPath, unifiedDDL } from '../db.ts'
 import { books } from '../../validation/m2/b2c/books.ts'
 export { books }
 import { readFile } from 'node:fs/promises'
@@ -12,7 +12,7 @@ import { ProjectService } from '../service.ts'
 
 /** Use the application role and a new ephemeral database. Never read deployment variables. */
 export async function database(
-  versions: boolean | 'collections' | 'background' | 'unified' = false,
+  versions: boolean | 'collections' | 'background' | 'unified' | 'production' = false,
 ) {
   const db = new PGlite()
   for (const name of [
@@ -24,6 +24,11 @@ export async function database(
     ...(versions === 'collections' ? ['collections'] : []),
   ])
     await db.exec(await readFile(new URL('../' + name + '.sql', import.meta.url), 'utf8'))
+  if (versions === 'production') {
+    const ddl = await readFile(new URL('../unified.sql', import.meta.url), 'utf8')
+    await db.exec(ddl)
+    await db.exec(unifiedDDL(ddl, 'production'))
+  }
   const store = new ProjectStore(
     {
       transaction: (work) =>
@@ -33,7 +38,7 @@ export async function database(
           return work(tx)
         }),
     },
-    versions === 'unified' ? 'unified' : versions === 'background',
+    versions === 'unified' || versions === 'production' ? 'unified' : versions === 'background',
   )
   return { db, store }
 }

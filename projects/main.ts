@@ -8,7 +8,7 @@ import { mountSite } from './site.ts'
 import { Pool } from 'pg'
 import { projectGeneration } from './generation.ts'
 import { ensure } from '../server/agent/guard.ts'
-import { postgres } from './db.ts'
+import { postgres, unifiedDDL } from './db.ts'
 import { ProjectStore } from './store.ts'
 import { ProjectService } from './service.ts'
 import { createProjectApi } from './api.ts'
@@ -22,7 +22,10 @@ async function start(): Promise<void> {
     env.PROJECT_DATABASE_URL && host && Number.isInteger(port) && port > 0 && port < 65536,
     'CONFIG',
   )
-  const unified = env.B35_UNIFIED === 'enabled'
+  const production = env.B35_UNIFIED === 'production'
+  const unified = production || env.B35_UNIFIED === 'enabled'
+  const publicGeneration = env.B35_PUBLIC === 'enabled'
+  if (publicGeneration) ensure(production && !env.B35_BROWSER, 'CONFIG')
   if (unified) ensure(!env.B34_BACKGROUND && !env.B3_COLLECTIONS, 'CONFIG')
   const auto = unified || env.B34_BACKGROUND === 'enabled'
   if (auto)
@@ -60,16 +63,19 @@ async function start(): Promise<void> {
       for (const name of ['schema', 'access'])
         await pool.query(readFileSync(new URL('./' + name + '.sql', import.meta.url), 'utf8'))
     await pool.query('SELECT id FROM b1.projects LIMIT 0')
-    const schema = unified
-      ? 'unified'
-      : auto
-        ? 'background'
-        : collections
-          ? 'collections'
-          : 'versions'
+    const schema = production
+      ? 'production'
+      : unified
+        ? 'unified'
+        : auto
+          ? 'background'
+          : collections
+            ? 'collections'
+            : 'versions'
     if (versions) {
-      const script = dynamic && !collections ? 'artifacts' : schema
-      await pool.query(readFileSync(new URL('./' + script + '.sql', import.meta.url), 'utf8'))
+      const script = production ? 'unified' : dynamic && !collections ? 'artifacts' : schema
+      const ddl = readFileSync(new URL('./' + script + '.sql', import.meta.url), 'utf8')
+      await pool.query(production ? unifiedDDL(ddl, 'production') : ddl)
     }
     const store = new ProjectStore(
       postgres(pool, versions ? schema : restricted || env.B1_BOOTSTRAP === 'existing'),
@@ -91,6 +97,7 @@ async function start(): Promise<void> {
         provider,
         (unified ? env.B35_BROWSER : env.B34_BROWSER)?.trim(),
         reviewer,
+        publicGeneration,
       )
     }
     const app = createProjectApi(

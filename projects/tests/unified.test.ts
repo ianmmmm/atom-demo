@@ -31,6 +31,70 @@ async function expectState(store: ProjectStore, owner: string, id: string, expec
   assert.fail(JSON.stringify(await store.timeline(owner, id, 0)))
 }
 
+test('Public studio accepts fresh sessions without sharing projects, queues or reviewer rights', async (t) => {
+  const { db, store, service, reviewer, calls } = await unifiedFixture({ publicGeneration: true })
+  const host = 'public.test'
+  const api = createProjectApi(host, service, new Versions(store, reviewer))
+  t.after(async () => {
+    await api.close()
+    await db.close()
+  })
+  const headers = { host, origin: 'https://' + host, 'content-type': 'application/json' }
+  const visit = async () => {
+    const session = await api.inject({
+      method: 'POST',
+      url: '/api/b1/session',
+      headers,
+      payload: {},
+    })
+    assert.equal(session.json().generation, true)
+    const cookie = session.cookies[0]!
+    return {
+      ...headers,
+      cookie: cookie.name + '=' + cookie.value,
+      'x-atom-csrf': session.json().csrf,
+    }
+  }
+  const a = await visit()
+  const b = await visit()
+  const send = (h: typeof a) =>
+    api.inject({ method: 'POST', url: '/api/b1/requests', headers: h, payload: submit('browser') })
+  assert.equal((await send({ ...a, 'x-atom-csrf': b['x-atom-csrf'] })).statusCode, 403)
+  const result = await send(a)
+  assert.equal(result.statusCode, 202)
+  const { projectId, runId } = result.json()
+  const owner = digest(a.cookie.split('=')[1]!)
+  await expectState(store, owner, projectId, 'saved')
+  assert.equal(calls.length, 4)
+  assert.equal(
+    (
+      await api.inject({
+        method: 'GET',
+        url: '/api/b1/projects/' + projectId + '/events/0',
+        headers: b,
+      })
+    ).statusCode,
+    404,
+  )
+  assert.equal(
+    (
+      await api.inject({
+        method: 'POST',
+        url: '/api/operator',
+        headers: b,
+        payload: { run: runId },
+      })
+    ).statusCode,
+    403,
+  )
+  assert.equal((await db.query('SELECT run FROM b35.jobs')).rows.length, 0)
+  assert.equal((await db.query('SELECT run FROM atom_demo.jobs')).rows.length, 1)
+  const other = await send(b)
+  assert.equal(other.statusCode, 202)
+  await expectState(store, digest(b.cookie.split('=')[1]!), other.json().projectId, 'saved')
+  assert.equal((await store.list(owner)).length, 1)
+})
+
 test('B3-05-01 • review is durable, scoped and nonblocking, corrections and repair replay without repeat billing', async (t) => {
   const { db, store, service, worker, reviewer, owner, createWorker, calls, builds } =
     await unifiedFixture({ repair: true, correction: true })

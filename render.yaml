@@ -1,0 +1,52 @@
+services:
+  - type: web
+    name: atom-demo
+    runtime: docker
+    branch: main
+    dockerfilePath: ./projects/Dockerfile
+    dockerContext: .
+    region: oregon
+    plan: free
+    autoDeployTrigger: commit
+    healthCheckPath: /healthz
+    envVars:
+      - key: B35_UNIFIED
+        value: production
+      - key: B35_PUBLIC
+        value: enabled
+      - key: PROJECT_DATABASE_URL
+        fromDatabase:
+          name: atom-a0p-data
+          property: connectionString
+      - key: B1_BOOTSTRAP
+        value: existing
+      - key: RUNNER_HOST
+        fromService:
+          type: web
+          name: atom-b35-runner
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
+      - key: RUNNER_TOKEN
+        fromService:
+          type: web
+          name: atom-b35-runner
+          envVarKey: RUNNER_TOKEN
+      - key: OPERATOR_DIGEST
+        fromService:
+          type: web
+          name: atom-b35-studio
+          envVarKey: OPERATOR_DIGEST
+      - key: API_URL
+        fromService:
+          type: web
+          name: atom-b34-studio
+          envVarKey: API_URL
+      - key: MODEL
+        fromService:
+          type: web
+          name: atom-b34-studio
+          envVarKey: MODEL
+      - key: CD_API_KEY
+        fromService:
+          type: web
+          name: atom-b34-studio
+          envVarKey: CD_API_KEY

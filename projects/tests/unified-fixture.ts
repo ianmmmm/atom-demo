@@ -39,13 +39,14 @@ export const auth = 'Bearer fixture-only'
 /** Synthetic model and runner transport. Only the fixed React fixture and actual host bridge are bundled. */
 export async function unifiedFixture(
   options: {
+    publicGeneration?: boolean
     managed?: 'direct' | 'repair'
     repair?: boolean
     correction?: boolean
     choose?: (allowed: Profile[]) => Profile
   } = {},
 ) {
-  const { db, store } = await database('unified')
+  const { db, store } = await database(options.publicGeneration ? 'production' : 'unified')
   const token = await store.session(),
     owner = digest(token)
   const requests: { allowed: Profile[]; instructions: string }[] = []
@@ -181,7 +182,14 @@ export async function unifiedFixture(
     assert(!(next instanceof Response))
     return Response.json(response(next[0], next[1], calls.length))
   })
-  const createWorker = () => new Background(store, config, browserId(owner), reviewer)
+  const createWorker = () =>
+    new Background(
+      store,
+      config,
+      options.publicGeneration ? undefined : browserId(owner),
+      reviewer,
+      options.publicGeneration,
+    )
   const worker = createWorker()
   const service = new ProjectService(store, undefined, undefined, worker)
   return {
