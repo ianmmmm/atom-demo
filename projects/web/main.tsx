@@ -159,9 +159,9 @@ function Message({
 }
 
 function welcome(session: Session) {
-  if (session.versions) return '选择示例，试用后采用。你可以继续修改，也可以恢复历史版本。'
   if (session.dynamic)
-    return '用 React 和 Node.js 创建清单应用。提交后需要本机操作员接入模型并审核源码，15 分钟内有效。请只使用测试数据。'
+    return '用 React 和 Node.js 创建清单应用。提交后需操作员在 15 分钟内接入模型并审核源码。请只使用测试数据。'
+  if (session.versions) return '选择示例，试用后采用。你可以继续修改，也可以恢复历史版本。'
   if (session.preview) return '选择待办或书单，试用第一版，再通过对话添加统计。'
   if (!session.generation) return '生成暂未开放，可从最近项目查看已保存的源码。'
   return session.sample
@@ -360,7 +360,7 @@ function Workspace({ session, id }: { session: Session; id: string }) {
   const suggestions = session.dynamic
     ? [
         latest
-          ? '保留添加、勾选和筛选，只在标题下新增完成百分比进度条，保留现有数据。'
+          ? '保留现有添加、勾选和未完成筛选。在进度条旁显示完成百分比，增加「已完成」筛选，保留现有数据和样式。'
           : '使用 React + TypeScript + Node.js 做一个周末心愿清单，支持添加心愿、勾选完成和筛选未完成。用简洁的暖色卡片和余量统计。',
       ]
     : session.preview

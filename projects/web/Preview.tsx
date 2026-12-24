@@ -8,6 +8,7 @@ export type VersionControls = {
   changed: () => Promise<void>
 }
 type Load = {
+  reactForms?: boolean
   mode?: 'current' | 'trial' | 'history'
   version?: number
   head?: number
@@ -156,11 +157,16 @@ export function Preview({
       if (/<\/style/i.test(bundle.style) || !/^[a-zA-Z0-9+/]+=*$/.test(bundle.client))
         return stop('预览资源无效。')
       frame.sandbox.add('allow-scripts')
+      // Native form validation and React onSubmit require form events. CSP still forbids all form destinations.
+      if (bundle.reactForms) frame.sandbox.add('allow-forms')
+      const preventNavigation = bundle.reactForms
+        ? `<script nonce="${nonce}">window.addEventListener('submit',event=>event.preventDefault())</script>`
+        : ''
       frame.onload = () => {
         frame.onload = null
         if (!closed) frame.contentWindow?.postMessage('init', '*', [channel.port2])
       }
-      frame.srcdoc = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="connect-src 'none'; worker-src 'none'; form-action 'none'"><style nonce="${nonce}">${bundle.style}</style><div id="root"></div><script nonce="${nonce}" src="data:text/javascript;base64,${bundle.client}"></script></html>`
+      frame.srcdoc = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="connect-src 'none'; worker-src 'none'; form-action 'none'"><style nonce="${nonce}">${bundle.style}</style><div id="root"></div>${preventNavigation}<script nonce="${nonce}" src="data:text/javascript;base64,${bundle.client}"></script></html>`
       mount.current?.append(frame)
     }
     void start().catch((e) => stop(problem(e)))

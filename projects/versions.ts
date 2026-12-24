@@ -267,6 +267,7 @@ export class Versions {
       })
       return {
         ...asset,
+        ...(dynamic ? { reactForms: true } : {}),
         binding,
         revision: s.revision,
         head: s.head,
