@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Atom · 全栈预览</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 36 36" aria-hidden="true">
+          <path fill="#254fe3" d="M1 13.5 35 4 20.5 33 14 20 8 23l2.1-6Z" />
+          <path fill="#759aff" d="M1 13.5 35 4 10 17Z" />
+          <path fill="white" d="M10 17 35 4 14 20 8 23l2.1-6Z" /></svg
+        >Atom <span>/</span><b>全栈预览</b>
+      </div>
+      <span class="badge">临时体验</span>
+    </header>
+    <main>
+      <nav aria-label="示例项目">
+        <button id="todo" aria-pressed="true">
+          <svg viewBox="0 0 24 24">
+            <rect x="3" y="3" width="18" height="18" rx="5" />
+            <path d="m7 12 3 3 7-7" /></svg
+          >待办清单
+        </button>
+        <button id="book" aria-pressed="false">
+          <svg viewBox="0 0 24 24"><path d="M4 18V5q0-2 3-2h13v18H7a3 3 0 010-6h13M9 7h6" /></svg
+          >阅读书单
+        </button>
+      </nav>
+      <section>
+        <div class="bar">
+          <div class="picker">
+            <button id="v1" aria-pressed="false">V1 基础版</button>
+            <button id="v2" aria-pressed="true">V2 含统计</button>
+          </div>
+          <button id="reload" aria-label="重新打开">
+            <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2-5l2 2m0-6v6h-6" /></svg>重新打开
+          </button>
+        </div>
+        <div id="placeholder">正在加载应用…</div>
+        <iframe title="应用预览" sandbox="allow-scripts" hidden></iframe>
+        <footer><span role="status" id="state">正在连接</span><small id="meta"></small></footer>
+      </section>
+      <p>
+        两个版本共用当前项目的数据，可切换版本查看统计变化。记录仅保留在服务内存中，重启或闲置 30
+        分钟后清空。
+      </p>
+    </main>
+    <script src="/host.js" nonce="NONCE"></script>
+  </body>
+</html>

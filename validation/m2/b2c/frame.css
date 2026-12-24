@@ -1,0 +1,135 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+main {
+  position: relative;
+  max-width: 620px;
+  margin: 0 auto;
+  padding: clamp(24px, 5vw, 54px) 18px;
+  color: #182543;
+  font:
+    15px/1.6 system-ui,
+    sans-serif;
+}
+h1 {
+  font-size: 25px;
+  display: block;
+  margin: 0 12px 25px 0;
+  letter-spacing: -1px;
+}
+.stat {
+  position: absolute;
+  top: clamp(28px, 5vw, 58px);
+  right: 18px;
+  background: #ecf1ff;
+  color: #2148c7;
+  font-size: 13px;
+  border-radius: 8px;
+  padding: 3px 10px;
+  margin: 0;
+}
+input,
+button {
+  font: inherit;
+  font-size: 14px;
+  border: 1px solid #dce1ee;
+  padding: 8px 12px;
+  border-radius: 8px;
+  margin: 0 0 0 7px;
+  background: #fff;
+  color: #3f4b6c;
+}
+input:not([type]) {
+  display: block;
+  float: left;
+  width: calc(100% - 186px);
+  margin: 0;
+  outline-color: #365af4;
+  color: #192442;
+}
+main:not(:has([aria-pressed])) input {
+  width: calc(100% - 80px);
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+  color: #77839c;
+  background: #f2f4f8;
+}
+input + button {
+  background: #2854df;
+  color: white;
+  border-color: transparent;
+  min-width: 66px;
+}
+input + button:disabled {
+  background: #e9efff;
+  color: #5771bc;
+}
+button:not(:disabled):hover {
+  filter: brightness(0.94);
+}
+button[aria-pressed='true'] {
+  background: #edf2ff;
+  color: #2048ce;
+  border-color: #cedbff;
+}
+ul {
+  padding: 0;
+  list-style: none;
+  margin: 24px 0 0;
+}
+li,
+main > p:not(.stat) {
+  border-bottom: 1px solid #edf0f6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  min-height: 54px;
+  overflow-wrap: anywhere;
+}
+main > button + p:not(.stat) {
+  margin-top: 20px;
+}
+p button {
+  flex: none;
+  padding: 4px 12px;
+  font-size: 13px;
+}
+li:has(:checked),
+p:has(button:disabled) {
+  color: #7c879e;
+  text-decoration: line-through;
+}
+label {
+  cursor: pointer;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+input[type='checkbox'] {
+  height: 18px;
+  width: 18px;
+  accent-color: #2854df;
+  margin: 0;
+  flex: none;
+}
+@media (max-width: 475px) {
+  input:not([type]) {
+    width: calc(100% - 78px);
+  }
+  button[aria-pressed] {
+    margin: 14px 0 0;
+    display: block;
+  }
+  ul {
+    margin-top: 8px;
+  }
+}

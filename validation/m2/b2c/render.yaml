@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: atom-b2-direct
+    runtime: docker
+    branch: b2-direct-preview
+    dockerfilePath: ./validation/m2/b2c/Dockerfile
+    dockerContext: .
+    plan: free
+    region: oregon
+    autoDeployTrigger: "off"
+    healthCheckPath: /healthz
