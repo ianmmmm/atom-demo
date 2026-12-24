@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: atom-a2-checks
+    runtime: docker
+    branch: a2-cloud-checks
+    dockerfilePath: ./validation/m2/a2/Dockerfile
+    dockerContext: .
+    plan: free
+    region: oregon
+    autoDeployTrigger: "off"
+    healthCheckPath: /healthz

@@ -1,0 +1,15 @@
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!server/agent/guard.ts
+!server/execution/*.ts
+!tests/execution-fixture.ts
+!validation/m2/a1/client/*
+!validation/m2/a1/shared/*
+!validation/m2/a1/server/*
+!validation/m2/a1/template.d.ts
+!validation/m2/a2/*
+**/.env*
+**/*.key
+**/*.pem

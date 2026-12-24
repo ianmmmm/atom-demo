@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Atom · 云端执行报告</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f6f7f5;
+        font:
+          15px/1.6 system-ui,
+          sans-serif;
+        color: #1d312c;
+      }
+      main {
+        margin: 5vh auto;
+        padding: 0 22px;
+        max-width: 900px;
+      }
+      header,
+      article,
+      footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      header {
+        border-bottom: 1px solid #dae0dc;
+        padding-bottom: 18px;
+      }
+      header b {
+        font-size: 19px;
+      }
+      header b:first-letter {
+        color: #0d7053;
+      }
+      a {
+        color: #176447;
+      }
+      h1 {
+        font-size: clamp(25px, 5vw, 36px);
+        margin: 32px 0 5px;
+        letter-spacing: -1px;
+      }
+      p,
+      footer,
+      small {
+        color: #536962;
+      }
+      p {
+        margin: 0 0 20px;
+      }
+      #summary {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+        margin: 24px 0;
+      }
+      section,
+      article {
+        background: white;
+        border: 1px solid #e0e6e2;
+        border-radius: 14px;
+        padding: 18px;
+      }
+      section strong {
+        display: block;
+        font-size: clamp(17px, 3.8vw, 26px);
+      }
+      article {
+        padding: 14px 18px;
+        margin: 8px 0;
+      }
+      article div {
+        flex: 1;
+      }
+      article small {
+        display: block;
+      }
+      em {
+        font-size: 13px;
+        font-weight: 600;
+        font-style: normal;
+        border-radius: 8px;
+        padding: 4px 10px;
+        background: #ecf3f0;
+        color: #127053;
+      }
+      em[data-state='bad'] {
+        background: #ffeee6;
+        color: #9f3b18;
+      }
+      em[data-state='pending'] {
+        color: #5e645f;
+        background: #eee;
+      }
+      footer {
+        flex-wrap: wrap;
+        font-size: 13px;
+        margin-top: 22px;
+      }
+      code {
+        font-size: 13px;
+        color: #547469;
+      }
+      #note {
+        font-size: 13px;
+        margin-top: 15px;
+      }
+      @media (max-width: 550px) {
+        article {
+          padding: 12px;
+          gap: 9px;
+        }
+        section {
+          padding: 10px;
+        }
+        small,
+        code {
+          font-size: 12px;
+        }
+        footer {
+          gap: 6px;
+        }
+        main {
+          padding: 0 14px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header><b>✳ Atom</b><a href="/report">查看原始记录 ↗</a></header>
+      <h1>云端执行报告</h1>
+      <p id="info" role="status">正在读取本次运行结果…</p>
+      <div id="summary">
+        <section><small>符合预期</small><strong id="count">—</strong></section>
+        <section><small>最大并发</small><strong id="concurrency">—</strong></section>
+        <section><small>内存采样峰值</small><strong id="memory">—</strong></section>
+      </div>
+      <div id="rows"></div>
+      <p id="note">仅验证固定样本。故障样本按预期被拦截才算通过。</p>
+      <footer><span id="when"></span><span>React · Node.js · Chromium</span></footer>
+    </main>
+    <script src="/report.js"></script>
+  </body>
+</html>

@@ -13,6 +13,7 @@
     "demo:t1": "npm run build && node --import tsx server/main.ts --cloud --open --t1",
     "demo:t1:review": "npm run build && node --import tsx validation/m1/t1.ts --open",
     "demo:cloud": "npm run build && node --import tsx server/main.ts --cloud --open",
+    "test:a1": "node --import tsx --test --test-timeout=45000 tests/execution.test.ts",
     "test:agent": "npm run build && node --import tsx --test --test-timeout=45000 tests/runtime.test.ts tests/agent-*.test.ts",
     "test": "npm run build && node --import tsx --test --test-timeout=45000 tests/*.test.ts",
     "build:server": "tsc --target es2023 --module nodenext --strict --noUncheckedIndexedAccess --skipLibCheck --rewriteRelativeImportExtensions --outDir build --rootDir . server/hosted.ts",

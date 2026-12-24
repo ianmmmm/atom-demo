@@ -1,0 +1,12 @@
+{
+  "extends": "../../../tsconfig.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "noEmit": false,
+    "rewriteRelativeImportExtensions": true,
+    "rootDir": "../../..",
+    "outDir": "../../../build/a2"
+  },
+  "include": ["./*.ts", "../../../tests/execution-fixture.ts", "../../../server/execution/*.ts"]
+}
