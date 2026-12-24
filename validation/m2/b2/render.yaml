@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: atom-b2-isolation
+    runtime: docker
+    branch: b2-isolation-probe
+    dockerfilePath: ./validation/m2/b2/Dockerfile
+    dockerContext: ./validation/m2/b2
+    plan: free
+    region: oregon
+    autoDeployTrigger: "off"
+    healthCheckPath: /healthz
