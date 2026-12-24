@@ -252,4 +252,14 @@ test('B3-03 • synthetic generation, SQL upgrade, hidden field preservation, re
   assert.deepEqual(after.rows[0], { id, name: '纸', stock: 3, shelf: 'private-location' })
   assert.equal(after.rows[1]!.shelf, '')
   assert.equal((await db.query('select * from b3.data')).rows.length, 0)
+  // Force a conflicting registration in the disposable database after opening the preview.
+  const conflicting = await view(two)
+  await db.query('UPDATE b33.data SET registry=$1 WHERE project=$2', [
+    JSON.stringify({ ...v2.defaults, shelf: 0 }),
+    project,
+  ])
+  await assert.rejects(conflicting.promote('restore'), /INCOMPATIBLE_FIELD/)
+  assert.equal((await store.timeline(owner, project, 0)).project.latest, fourth.snapshot)
+  assert.equal((await db.query('select * from b33.versions')).rows.length, 4)
+  assert.equal((await db.query('select * from b1.snapshots')).rows.length, 4)
 })

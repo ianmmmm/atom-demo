@@ -66,6 +66,28 @@ async function review(raw: unknown) {
   }
 }
 
+/** Keep the claimed job in memory across transport failures. Every explicit retry consumes a reservation. */
+async function requestModel(id: string, body: string) {
+  for (;;) {
+    console.log('模型请求', reserve(id), '/ 16')
+    try {
+      return await provider.send(body, AbortSignal.timeout(180000))
+    } catch (error) {
+      if (!collections || !(error instanceof Fault) || error.code !== 'UPSTREAM_UNKNOWN')
+        throw error
+      const rl = createInterface({ input: process.stdin, output: process.stdout })
+      try {
+        const answer = await rl.question(
+          '模型连接中断，本次可能计费。确认工作台任务仍有效后输入 retry 重试当前步骤，其他输入停止。\n',
+        )
+        if (answer.trim() !== 'retry') throw error
+      } finally {
+        rl.close()
+      }
+    }
+  }
+}
+
 /** Serve exactly one manually selected run. The key is used only by the configured provider transport. */
 async function main() {
   ensure(run && /^[a-f0-9-]{36}$/.test(run) && goal && process.stdin.isTTY, 'USAGE')
@@ -100,8 +122,7 @@ async function main() {
         if (result.checked) console.log('检查结果', result.ok, result.diagnostic ?? '')
       }
       body.model = provider.model
-      console.log('模型请求', reserve(id), '/ 16')
-      const raw = await provider.send(JSON.stringify(body), AbortSignal.timeout(180000))
+      const raw = await requestModel(id, JSON.stringify(body))
       const { data, usage } = envelope(raw, provider.model)
       ensure(Array.isArray(data.output), 'OUTPUT')
       const calls = data.output.filter(record).filter((item) => item.type === 'function_call')
