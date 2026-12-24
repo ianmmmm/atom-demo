@@ -1,3 +1,5 @@
+import { Versions } from './versions.ts'
+import { randomUUID } from 'node:crypto'
 import type { Preview } from './preview.ts'
 import Fastify, { type FastifyRequest } from 'fastify'
 import { digest, ensure, Fault, fields, strictJSON } from '../server/agent/guard.ts'
@@ -8,7 +10,11 @@ const cookie = (req: FastifyRequest) =>
 type Params = { Params: Record<string, string> }
 
 /** Same-origin JSON API. Optional reviewed previews require the same ownership and CSRF checks. */
-export function createProjectApi(host: string, service: ProjectService, preview?: Preview) {
+export function createProjectApi(
+  host: string,
+  service: ProjectService,
+  preview?: Preview | Versions,
+) {
   ensure(!preview || service.mode === 'sample', 'CONFIG')
   ensure(/^(?:[a-z0-9-]+\.)+[a-z]{2,63}$/.test(host), 'CONFIG')
   const app = Fastify({ logger: false, bodyLimit: 32768, requestTimeout: 10000 })
@@ -72,7 +78,8 @@ export function createProjectApi(host: string, service: ProjectService, preview?
     limit(id, 240)
     return id
   }
-  app.get('/healthz', async () => ({ ok: true }))
+  const boot = randomUUID()
+  app.get('/healthz', async () => ({ ok: true, ...(preview instanceof Versions ? { boot } : {}) }))
   app.post('/api/b1/session', async (req, res) => {
     fields(req.body, [])
     limit('session', 60)
@@ -85,6 +92,7 @@ export function createProjectApi(host: string, service: ProjectService, preview?
       )
     return {
       ...(preview ? { preview: true } : {}),
+      ...(preview instanceof Versions ? { versions: true } : {}),
       csrf: csrf(token),
       generation: service.enabled,
       sample: service.mode === 'sample',

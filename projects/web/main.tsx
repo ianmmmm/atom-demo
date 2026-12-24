@@ -70,10 +70,14 @@ function Logo() {
 function Message({
   entry,
   selected,
+  version,
+  currentVersion,
   open,
   retry,
 }: {
   entry: Entry
+  version?: number
+  currentVersion?: number
   selected?: string | null
   open: (id: string) => void
   retry?: () => void
@@ -90,7 +94,11 @@ function Message({
         <time>{date(entry.created)}</time>
       </div>
       <p>
-        {card ? '已保存草稿，静态检查通过。' : (p.message ?? outcomes[p.state!] ?? '任务结束')}
+        {p.version
+          ? p.message
+          : card
+            ? '已保存草稿，静态检查通过。'
+            : (p.message ?? outcomes[p.state!] ?? '任务结束')}
         {p.state === 'failed' && <small> · {failures[p.reason!] ?? p.reason} 未保存新草稿。</small>}
       </p>
       {!!p.turns && (
@@ -125,7 +133,11 @@ function Message({
         <button className="card" aria-pressed={card.id === selected} onClick={() => open(card.id)}>
           <Icon name="code" />
           <span>
-            <strong>草稿 {card.revision}</strong>
+            <strong>
+              {version
+                ? 'V' + version + (version === currentVersion ? ' · 当前版本' : ' · 历史版本')
+                : '草稿 ' + card.revision}
+            </strong>
             <small>
               {profiles[card.profile]} · {card.changes.length} 个文件变更
             </small>
@@ -143,6 +155,7 @@ function Message({
 }
 
 function welcome(session: Session) {
+  if (session.versions) return '选择示例，试用后采用。你可以继续修改，也可以恢复历史版本。'
   if (session.preview) return '选择待办或书单，试用第一版，再通过对话添加统计。'
   if (!session.generation) return '生成暂未开放，可从最近项目查看已保存的源码。'
   return session.sample
@@ -174,6 +187,10 @@ function Workspace({ session, id }: { session: Session; id: string }) {
   const chosen = pin ?? latest
   const old = !!pin && pin !== latest
   const events = history?.events ?? []
+  const versions = new Map<string, number>()
+  for (const { payload } of events)
+    if (payload.version && payload.target) versions.set(payload.target, payload.version)
+  const currentVersion = Math.max(0, ...versions.values())
   const title = events.find((e) => e.payload.kind === 'user')?.payload.text
   const sample = session.sample
   const [preview, setPreview] = useState(!!session.preview)
@@ -405,7 +422,7 @@ function Workspace({ session, id }: { session: Session; id: string }) {
               : waiting
                 ? '等待你的补充'
                 : old
-                  ? '历史草稿只读'
+                  ? '查看历史 · 回到最新后继续对话'
                   : sample
                     ? '固定样本 · 不调用模型'
                     : session.generation
@@ -464,7 +481,11 @@ function Workspace({ session, id }: { session: Session; id: string }) {
             {session.generation && composer}
             <p className="hint">
               对话与源码保存在云端，仅当前浏览器可访问。
-              {session.preview ? '仅限预审样本，试用数据临时保存。' : '草稿暂不支持运行。'}
+              {session.preview
+                ? session.versions
+                  ? '采用后正式数据保存到云端，试用改动不会带入。'
+                  : '仅限预审样本，试用数据临时保存。'
+                : '草稿暂不支持运行。'}
             </p>
             {!session.generation && offline && <p role="alert">{offline}</p>}
             {!!list.length && (
@@ -507,6 +528,8 @@ function Workspace({ session, id }: { session: Session; id: string }) {
                     key={entry.id}
                     entry={entry}
                     selected={chosen}
+                    version={versions.get(entry.payload.snapshot?.id ?? '')}
+                    currentVersion={currentVersion}
                     open={(snapshot) => {
                       if (session.preview) setPreview(true)
                       select(snapshot === latest ? undefined : snapshot)
@@ -538,10 +561,26 @@ function Workspace({ session, id }: { session: Session; id: string }) {
             <section className="scene">
               {chosen ? (
                 <Reader
-                  key={chosen}
+                  key={chosen + ':' + currentVersion}
                   trial={
                     session.preview
-                      ? { csrf: session.csrf, active: preview, change: setPreview }
+                      ? {
+                          csrf: session.csrf,
+                          active: preview,
+                          change: setPreview,
+                          controls: session.versions
+                            ? {
+                                version: versions.get(chosen),
+                                head: currentVersion,
+                                disabled: !!active || posting || !!unknown,
+                                changed: async () => {
+                                  select(undefined)
+                                  inform('')
+                                  await refresh()
+                                },
+                              }
+                            : undefined,
+                        }
                       : undefined
                   }
                   project={id}

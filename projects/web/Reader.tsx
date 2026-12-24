@@ -3,7 +3,7 @@ import { parser as js } from '@lezer/javascript'
 import { parser as css } from '@lezer/css'
 import { highlightTree, classHighlighter } from '@lezer/highlight'
 import { Icon } from '../../web/Icon.tsx'
-import { Preview } from './Preview.tsx'
+import { Preview, type VersionControls } from './Preview.tsx'
 import { compare } from './diff.ts'
 import { source, problem, type Snapshot } from './data.ts'
 
@@ -198,7 +198,12 @@ export function Reader({
   back,
   trial,
 }: {
-  trial?: { csrf: string; active: boolean; change: (on: boolean) => void }
+  trial?: {
+    controls?: VersionControls
+    csrf: string
+    active: boolean
+    change: (on: boolean) => void
+  }
   project: string
   id: string
   latest: boolean
@@ -266,7 +271,9 @@ export function Reader({
   return (
     <div className={'reader' + (wrap ? ' wrap' : '')}>
       <div className="toolbar">
-        <strong>草稿 {snapshot.revision}</strong>
+        <strong>
+          {trial?.controls?.version ? 'V' + trial.controls.version : '草稿 ' + snapshot.revision}
+        </strong>
         {!latest && (
           <button className="link" onClick={back}>
             回到最新
@@ -300,7 +307,7 @@ export function Reader({
         </div>
       </div>
       {trial?.active ? (
-        <Preview project={project} id={id} csrf={trial.csrf} />
+        <Preview project={project} id={id} csrf={trial.csrf} controls={trial.controls} />
       ) : (
         <>
           <div className="explorer">

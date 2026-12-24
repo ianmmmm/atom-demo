@@ -1,19 +1,81 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, problem } from './data.ts'
 
-type Load = { client: string; style: string; binding: string; revision: number }
+export type VersionControls = {
+  version?: number
+  head: number
+  disabled: boolean
+  changed: () => Promise<void>
+}
+type Load = {
+  mode?: 'current' | 'trial' | 'history'
+  version?: number
+  head?: number
+  canAdopt?: boolean
+  client: string
+  style: string
+  binding: string
+  revision: number
+}
 type Reply = { rows: unknown[]; revision: number }
 
 /** A fresh opaque frame owns each draft view. Only the host can send authenticated requests. */
-export function Preview({ project, id, csrf }: { project: string; id: string; csrf: string }) {
+export function Preview({
+  project,
+  id,
+  csrf,
+  controls,
+}: {
+  controls?: VersionControls
+  project: string
+  id: string
+  csrf: string
+}) {
   const mount = useRef<HTMLDivElement>(null)
   const [attempt, retry] = useState(0)
   const [error, fail] = useState('')
   const [status, report] = useState('')
+  const [ready, enable] = useState<Load>()
+  const [saving, save] = useState(false)
+  const [confirming, confirm] = useState(false)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const path = 'projects/' + project + '/snapshots/' + id + '/preview'
+  const restore = ready?.mode === 'history'
+  const formal = ready?.mode === 'current'
+  useEffect(() => {
+    if (confirming) dialog.current?.showModal()
+    else dialog.current?.close()
+  }, [confirming])
+  async function commit() {
+    if (!ready || !controls || saving || controls.disabled) return
+    confirm(false)
+    save(true)
+    report(restore ? '正在验证历史版本…' : '正在验证正式数据…')
+    try {
+      await api(
+        path,
+        {
+          binding: ready.binding,
+          revision: ready.revision,
+          operation: crypto.randomUUID(),
+          promote: restore ? 'restore' : 'adopt',
+        },
+        csrf,
+        75000,
+      )
+      await controls.changed()
+    } catch (e) {
+      fail(problem(e))
+      enable(undefined)
+    } finally {
+      save(false)
+    }
+  }
   useEffect(() => {
     let closed = false,
       busy = false
-    const path = 'projects/' + project + '/snapshots/' + id + '/preview'
+    enable(undefined)
+    confirm(false)
     const frame = document.createElement('iframe')
     const channel = new MessageChannel()
     const port = channel.port1
@@ -29,6 +91,7 @@ export function Preview({ project, id, csrf }: { project: string; id: string; cs
     function stop(message: string) {
       if (closed) return
       close()
+      enable(undefined)
       fail(message)
     }
     async function start() {
@@ -36,30 +99,48 @@ export function Preview({ project, id, csrf }: { project: string; id: string; cs
       report('正在加载预览，首次唤醒可能需要约一分钟…')
       const bundle = await api<Load>(path, {}, csrf, 75000)
       if (closed) return
+      if (controls && (bundle.head !== controls.head || bundle.version !== (controls.version ?? 0)))
+        return stop('版本已更新，请刷新对话。')
       const nonce = document.querySelector<HTMLScriptElement>('script[nonce]')?.nonce
       if (!nonce) return stop('当前页面无法安全加载预览，请刷新。')
-      timer = setTimeout(() => stop('预览未能显示，请重新打开。'), 22000)
+      timer = setTimeout(() => stop('预览未能显示，请重新打开。'), 75000)
       port.onmessage = async ({ data }) => {
         if (closed) return
         if (data.error) return stop('应用渲染失败，请查看源码。')
         if (data.mounted) {
           clearTimeout(timer)
-          if (!busy) report('已连接 · 数据修订 ' + bundle.revision)
+          if (!busy) {
+            enable({ ...bundle })
+            report(
+              (bundle.mode === 'current'
+                ? '云端数据 · 修订 '
+                : bundle.mode
+                  ? '试用副本 · 修订 '
+                  : '已连接 · 数据修订 ') + bundle.revision,
+            )
+          }
           return
         }
         if (!Number.isSafeInteger(data.id)) return
         if (busy) return port.postMessage({ id: data.id, error: true })
         busy = true
-        report('正在处理…')
+        if (data.action.type !== 'list') save(true)
+        report(
+          bundle.mode === 'current' && data.action.type !== 'list'
+            ? '正在保存到云端…'
+            : '正在处理…',
+        )
         try {
           const reply = await api<Reply>(
             path,
             {
+              ...(controls ? { operation: crypto.randomUUID() } : {}),
               action: data.action,
               binding: bundle.binding,
               revision: bundle.revision,
             },
             csrf,
+            75000,
           )
           if (closed) return
           bundle.revision = reply.revision
@@ -67,6 +148,7 @@ export function Preview({ project, id, csrf }: { project: string; id: string; cs
         } catch (e) {
           stop(problem(e))
         } finally {
+          if (!closed) save(false)
           busy = false
         }
       }
@@ -84,20 +166,69 @@ export function Preview({ project, id, csrf }: { project: string; id: string; cs
   }, [project, id, csrf, attempt])
   return (
     <>
-      <div className="trial" ref={mount}>
-        {error ? (
-          <div className="empty" role="alert">
-            {error}
+      {controls && (
+        <section className={'modebar ' + (formal ? 'formal' : '')}>
+          <div>
+            <strong>
+              {formal
+                ? 'V' + ready.version + ' · 正式使用'
+                : restore
+                  ? 'V' + ready.version + ' · 历史预览'
+                  : ready
+                    ? '草稿试用'
+                    : '工作台预览'}
+            </strong>
+            <small>
+              {formal
+                ? '操作自动保存到云端'
+                : ready
+                  ? '仅操作副本，离开预览后丢弃试用改动。'
+                  : error
+                    ? '请重新打开或查看源码。'
+                    : '请等待数据加载完成。'}
+            </small>
           </div>
-        ) : null}
-      </div>
+          {!error && (restore || ready?.canAdopt) && (
+            <button disabled={saving || controls.disabled} onClick={() => confirm(true)}>
+              {restore ? '恢复到此版本' : '采用为 V' + (controls.head + 1)}
+            </button>
+          )}
+          <dialog ref={dialog} onCancel={() => confirm(false)} aria-labelledby="version-title">
+            <h3 id="version-title">
+              {restore
+                ? '要恢复到 V' + ready?.version + ' 吗？'
+                : '要采用为 V' + (controls.head + 1) + ' 吗？'}
+            </h3>
+            <p>
+              {restore
+                ? '将新增 V' +
+                  (controls.head + 1) +
+                  '，保留此后的全部版本。后续修改将基于恢复后的代码。'
+                : '采用后，正式使用中的改动会自动保存到云端。'}
+            </p>
+            <p>保留最新正式数据，当前试用改动不会带入。</p>
+            <div>
+              <button onClick={() => confirm(false)}>取消</button>
+              <button disabled={saving || controls.disabled} onClick={() => void commit()}>
+                {restore ? '确认恢复' : '确认采用'}
+              </button>
+            </div>
+          </dialog>
+        </section>
+      )}
+      <div className="trial" ref={mount} hidden={!!error} aria-busy={saving}></div>
+      {error && (
+        <div className="empty" role="alert">
+          {error}
+        </div>
+      )}
       <footer className="trial-status">
         <div role="status">{error ? '预览已停止' : status}</div>
-        <button className="link" onClick={() => retry((n) => n + 1)}>
+        <button className="link" disabled={saving} onClick={() => retry((n) => n + 1)}>
           重新打开
         </button>
       </footer>
-      <footer>各草稿共用项目试用数据。服务重启或闲置 30 分钟后清空。</footer>
+      {!controls && <footer>各草稿共用项目试用数据。服务重启或闲置 30 分钟后清空。</footer>}
     </>
   )
 }

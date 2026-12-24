@@ -1,0 +1,47 @@
+services:
+  - type: web
+    name: atom-b3-runner
+    runtime: docker
+    branch: b3-project-versions
+    dockerfilePath: ./validation/m2/b2c/Runner.Dockerfile
+    dockerContext: .
+    region: oregon
+    plan: free
+    autoDeployTrigger: "off"
+    healthCheckPath: /healthz
+    envVars:
+      - key: RUNNER_TOKEN
+        generateValue: true
+  - type: web
+    name: atom-b3-studio
+    runtime: docker
+    branch: b3-project-versions
+    dockerfilePath: ./projects/Dockerfile
+    dockerContext: .
+    region: oregon
+    plan: free
+    autoDeployTrigger: "off"
+    healthCheckPath: /healthz
+    envVars:
+      - key: PROJECT_DATABASE_URL
+        fromDatabase:
+          name: atom-a0p-data
+          property: connectionString
+      - key: B1_BOOTSTRAP
+        value: existing
+      - key: B1_GENERATION
+        value: sample
+      - key: B2_PREVIEW
+        value: reviewed
+      - key: B3_VERSIONS
+        value: enabled
+      - key: RUNNER_HOST
+        fromService:
+          type: web
+          name: atom-b3-runner
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
+      - key: RUNNER_TOKEN
+        fromService:
+          type: web
+          name: atom-b3-runner
+          envVarKey: RUNNER_TOKEN

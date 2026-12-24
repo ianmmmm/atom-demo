@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { Versions, remoteRunner } from './versions.ts'
 import { Preview } from './preview.ts'
 import { mountSite } from './site.ts'
 import { Pool } from 'pg'
@@ -20,6 +21,8 @@ async function start(): Promise<void> {
   )
   const preview = env.B2_PREVIEW === 'reviewed'
   if (preview) ensure(env.B1_GENERATION === 'sample' && env.B1_BOOTSTRAP === 'existing', 'CONFIG')
+  const versions = env.B3_VERSIONS === 'enabled'
+  if (versions) ensure(preview, 'CONFIG')
   const config = await projectGeneration(env)
   const pool = new Pool({
     connectionString: env.PROJECT_DATABASE_URL,
@@ -33,13 +36,18 @@ async function start(): Promise<void> {
       for (const name of ['schema', 'access'])
         await pool.query(readFileSync(new URL('./' + name + '.sql', import.meta.url), 'utf8'))
     await pool.query('SELECT id FROM b1.projects LIMIT 0')
+    if (versions) await pool.query(readFileSync(new URL('./versions.sql', import.meta.url), 'utf8'))
+    const store = new ProjectStore(
+      postgres(pool, versions ? 'versions' : restricted || env.B1_BOOTSTRAP === 'existing'),
+    )
     const app = createProjectApi(
       host,
-      new ProjectService(
-        new ProjectStore(postgres(pool, restricted || env.B1_BOOTSTRAP === 'existing')),
-        config,
-      ),
-      preview ? new Preview() : undefined,
+      new ProjectService(store, config),
+      versions
+        ? new Versions(store, remoteRunner(env.RUNNER_HOST, env.RUNNER_TOKEN))
+        : preview
+          ? new Preview()
+          : undefined,
     )
     mountSite(app, preview)
     await app.listen({ host: '0.0.0.0', port })

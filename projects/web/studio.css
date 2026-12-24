@@ -832,3 +832,54 @@ footer .icon {
     padding-inline: 5px;
   }
 }
+.trial[hidden] {
+  display: none;
+}
+.modebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--tint);
+  padding: 10px 16px;
+  font-size: 14px;
+}
+.modebar.formal {
+  background: var(--plus);
+  color: var(--good);
+}
+.modebar small {
+  display: block;
+  color: var(--soft);
+}
+.modebar button:last-child {
+  background: #244fe2;
+  color: white;
+  white-space: nowrap;
+  padding: 6px 14px;
+}
+.modebar dialog {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 24px;
+  color: var(--ink, inherit);
+  background: var(--canvas);
+  width: min(410px, 92vw);
+}
+.modebar dialog::backdrop {
+  background: #101e405c;
+}
+.modebar dialog h3 {
+  font-size: 18px;
+  margin: 0 0 12px;
+}
+.modebar dialog p {
+  margin-top: 8px;
+  color: var(--soft);
+}
+.modebar dialog div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 22px;
+}

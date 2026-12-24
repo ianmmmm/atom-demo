@@ -10,14 +10,14 @@ import { projectGeneration } from '../generation.ts'
 import { ProjectService } from '../service.ts'
 
 /** Use the application role and a new ephemeral database. Never read deployment variables. */
-export async function database() {
+export async function database(versions = false) {
   const db = new PGlite()
-  for (const name of ['schema', 'access'])
+  for (const name of ['schema', 'access', ...(versions ? ['versions'] : [])])
     await db.exec(await readFile(new URL('../' + name + '.sql', import.meta.url), 'utf8'))
   const store = new ProjectStore({
     transaction: (work) =>
       db.transaction(async (tx) => {
-        await tx.query('SET LOCAL ROLE atom_b1_app')
+        await tx.query(versions ? 'SET LOCAL ROLE atom_b3_app' : 'SET LOCAL ROLE atom_b1_app')
         return work(tx)
       }),
   })

@@ -52,7 +52,7 @@ async function terminate(c: Sql, r: Row, state: 'cancelled' | 'interrupted') {
 }
 
 /** Recover abandoned leases on access. No provider request is ever resumed automatically. */
-async function lockProject(c: Sql, owner: string, id: string) {
+export async function lockProject(c: Sql, owner: string, id: string) {
   const p = (
     await c.query<Project>(
       'SELECT id,latest,revision,seq FROM b1.projects WHERE id=$1 AND owner=$2 FOR UPDATE',
@@ -109,7 +109,7 @@ export class ProjectStore {
     })
   }
 
-  private transaction<T>(owner: string, work: (c: Sql) => Promise<T>): Promise<T> {
+  transaction<T>(owner: string, work: (c: Sql) => Promise<T>): Promise<T> {
     return this.db.transaction(async (c) => {
       const auth = await c.query(
         'SELECT id FROM b1.owners WHERE id=$1 AND expires>clock_timestamp() FOR UPDATE',

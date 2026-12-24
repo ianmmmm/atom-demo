@@ -31,6 +31,9 @@ export type Entry = {
     state?: string
     tools?: { turn: number; tool: string }[]
     snapshot?: Card
+    version?: number
+    target?: string
+    restored?: number
     turns?: number
     origin?: 'sample' | 'cloud' | 'platform'
     elapsedMs?: number
@@ -39,7 +42,13 @@ export type Entry = {
   }
 }
 export type History = { project: Project; active: Receipt | null; events: Entry[]; cursor: number }
-export type Session = { csrf: string; generation: boolean; sample: boolean; preview?: boolean }
+export type Session = {
+  csrf: string
+  generation: boolean
+  sample: boolean
+  preview?: boolean
+  versions?: boolean
+}
 const messages: Record<string, string> = {
   PREVIEW_BUSY: '预览服务忙或记录已达上限，请稍后重新打开。',
   PREVIEW_DOWN: '暂时无法连接预览服务，草稿仍可查看。',
