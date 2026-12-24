@@ -7,6 +7,7 @@ import {
   type Contract,
 } from '../server/execution/collection.ts'
 import { fullStack } from '../server/agent/profiles.ts'
+import { readDraftData, writeDraftData, type DraftData } from './draft-data.ts'
 import { frontendAsset } from './frontend.ts'
 import { Dynamic } from './dynamic.ts'
 import { randomUUID } from 'node:crypto'
@@ -22,6 +23,7 @@ import type { Sql } from './db.ts'
 
 type Draft = Awaited<ReturnType<typeof loadSnapshot>>
 type State = {
+  draftData?: DraftData
   records: Row[]
   revision: number
   family: string
@@ -109,6 +111,7 @@ async function state(
   draft: Draft,
   sample: Sample | 'collection' | 'browser',
   release: string,
+  unified: boolean,
 ): Promise<State> {
   const row = (
     await c.query<State & { release: string | null }>(
@@ -127,6 +130,8 @@ async function state(
     'BAD_RELEASE',
     409,
   )
+  if (unified && sample === 'collection' && !row.version && row.latest === draft.id)
+    row.draftData = await readDraftData(c, project, row.head, row.records)
   return row
 }
 
@@ -167,6 +172,7 @@ async function promote(
   release: string,
   operation: string,
   spec?: Contract,
+  includeDraft = false,
 ) {
   const { p, current } = await lockProject(c, owner, project)
   ensure(!current, 'BUSY', 409)
@@ -214,7 +220,23 @@ async function promote(
   } else {
     stale(p.latest === draft.id)
     if (!s.head)
-      await c.query('INSERT INTO data(project,family) VALUES($1,$2)', [project, s.family])
+      await c.query('INSERT INTO data(project,family) VALUES($1,$2) ON CONFLICT DO NOTHING', [
+        project,
+        s.family,
+      ])
+  }
+  if (includeDraft) {
+    ensure(
+      spec && !s.version && s.draftData?.revision && !s.draftData.conflict,
+      'DRAFT_CONFLICT',
+      409,
+    )
+    ensure(s.revision < 1000, 'CAPACITY', 429)
+    const updated = await c.query(
+      'UPDATE data SET records=$1,revision=revision+1 WHERE project=$2 AND revision=$3 RETURNING revision',
+      [JSON.stringify(s.draftData.records), project, s.revision],
+    )
+    stale(updated.rows.length)
   }
   if (spec) {
     const previous = (await c.query('SELECT registry FROM data WHERE project=$1', [project]))
@@ -244,7 +266,11 @@ async function promote(
           : '已采用为 V' + number + '。'
         : s.version
           ? '已从 V' + s.version + ' 恢复为 V' + number + '，保留最新数据。'
-          : '已采用为 V' + number + '，试用改动未合并。',
+          : includeDraft
+            ? '已采用为 V' + number + '，云端草稿数据已一并保存。'
+            : s.draftData
+              ? '已采用为 V' + number + '，保留正式数据。'
+              : '已采用为 V' + number + '，试用改动未合并。',
   }
   await c.query(
     `WITH next AS (UPDATE b1.projects SET seq=seq+1,updated=clock_timestamp() WHERE id=$1 RETURNING seq)
@@ -252,10 +278,10 @@ async function promote(
     SELECT $1,next.seq,$2,r.id,r.task,$3 FROM next,b1.runs r WHERE r.id=$4`,
     [project, randomUUID(), JSON.stringify(event), run],
   )
-  return { version: number, snapshot, revision: s.revision }
+  return { version: number, snapshot, revision: s.revision + Number(includeDraft) }
 }
 
-/** Every preview binds a single immutable draft. Only a current version can commit business changes. */
+/** Every preview binds a single immutable draft. Live and draft writes have separate revisions. */
 export class Versions {
   private views = new Map<string, View>()
   constructor(
@@ -298,17 +324,20 @@ export class Versions {
         (dynamic
           ? await dynamic.runner.open(spec ? 'collection' : 'todo1')
           : await (backend as Runner).open(sample as Sample))
-      const s = await this.locked(owner, project, (c) => state(c, project, draft, sample, release))
+      const s = await this.locked(owner, project, (c) =>
+        state(c, project, draft, sample, release, this.store.unified),
+      )
       ensure(this.views.size < 512, 'CAPACITY', 429)
       const binding = randomUUID()
+      const revision = s.draftData?.revision ?? s.revision
       this.views.set(binding, {
         owner,
         project,
         draft: draft.id,
         sample,
         state: s,
-        rows: spec ? projectRows(spec, s.records) : s.records,
-        revision: s.revision,
+        rows: spec ? projectRows(spec, s.draftData?.records ?? s.records) : s.records,
+        revision,
         until: Date.now() + 1800000,
         ready: !!browser,
         busy: false,
@@ -318,7 +347,8 @@ export class Versions {
         ...(dynamic ? { reactForms: true } : {}),
         ...(dynamic?.managed ? { managed: true } : {}),
         binding,
-        revision: s.revision,
+        revision,
+        ...(s.draftData ? { cloudDraft: true, conflict: s.draftData.conflict } : {}),
         head: s.head,
         version: s.version,
         mode: live(s) ? 'current' : s.version ? 'history' : 'trial',
@@ -337,7 +367,8 @@ export class Versions {
       : spec
         ? command(spec, raw)
         : parseAction(sample as Sample, raw)
-    if (promotion) ensure(input.promote === 'restore' || input.promote === 'adopt')
+    const includeDraft = promotion && input.promote === 'adoptWithData'
+    if (promotion) ensure(input.promote === 'restore' || input.promote === 'adopt' || includeDraft)
     const fp = digest(JSON.stringify([owner, draft.id, binding, revision, input.promote, action]))
     const mutation = action.type !== 'list'
     const view = this.views.get(binding)
@@ -359,18 +390,20 @@ export class Versions {
     const s = view.state
     ensure(!view.busy, 'PREVIEW_BUSY', 429)
     ensure(view.ready || (!promotion && !mutation), 'STALE_PREVIEW', 409)
+    if (includeDraft) ensure(s.draftData?.revision && !s.draftData.conflict, 'DRAFT_CONFLICT', 409)
     if (promotion)
       stale(
         !live(s) &&
           (s.version
             ? input.promote === 'restore'
-            : input.promote === 'adopt' && s.latest === draft.id),
+            : (includeDraft || input.promote === 'adopt') && s.latest === draft.id),
       )
     if (spec ? spec.actions[action.type]?.kind === 'add' : action.type === 'add')
       ensure(view.rows.length < 50, 'CAPACITY', 429)
     view.busy = true
     try {
-      const rows = promotion ? (spec ? projectRows(spec, s.records) : s.records) : view.rows
+      const rows =
+        promotion && !includeDraft ? (spec ? projectRows(spec, s.records) : s.records) : view.rows
       const output = browser
         ? { rows, value: undefined }
         : dynamic
@@ -381,18 +414,36 @@ export class Versions {
         : spec
           ? validate(spec, rows, action, output)
           : verify(sample as Sample, rows, action as Action, output)
-      const canonical = spec && live(s) && mutation ? mergeRows(s.records, next) : next
+      const canonical =
+        spec && (live(s) || s.draftData) && mutation
+          ? mergeRows(s.draftData?.records ?? s.records, next)
+          : next
       const answer = await this.locked(owner, project, async (c) => {
         if (promotion || mutation) {
           const receipt = await prior(c, project, operation, fp)
           if (receipt) return { ...receipt, replayed: true }
         }
-        const fresh = await state(c, project, draft, sample, release)
+        const fresh = await state(c, project, draft, sample, release, this.store.unified)
+        stale(fresh.draftData?.revision === s.draftData?.revision)
         stale(view.until > Date.now() && s.head === fresh.head && fresh.revision === s.revision)
         if (promotion) {
           stale(s.latest === fresh.latest)
-          const result = await promote(c, owner, project, draft, s, release, operation, spec)
+          const result = await promote(
+            c,
+            owner,
+            project,
+            draft,
+            s,
+            release,
+            operation,
+            spec,
+            includeDraft,
+          )
           return save(c, project, operation, fp, result)
+        }
+        if (mutation && s.draftData) {
+          await writeDraftData(c, project, s.head, s.records, s.draftData, canonical)
+          await save(c, project, operation, fp, { revision: view.revision + 1 })
         }
         if (mutation && live(s)) {
           ensure(s.revision < 1000, 'CAPACITY', 429)
@@ -409,6 +460,10 @@ export class Versions {
         view.ready = true
         view.rows = next
         view.revision = answer.revision
+        if (mutation && s.draftData) {
+          s.draftData.records = canonical
+          s.draftData.revision = view.revision
+        }
         if (live(s)) {
           if (mutation) s.records = canonical
           s.revision = view.revision

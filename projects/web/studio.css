@@ -6,7 +6,9 @@
     15px/1.65 system-ui,
     'PingFang SC',
     sans-serif;
-  color: #171e32;
+  --ink: #171e32;
+  color: var(--ink);
+  background-color: var(--canvas);
   --line: #e1e6ef;
   --blue: #244fe2;
   --soft: #536075;
@@ -102,6 +104,15 @@ a:hover {
 .logo {
   width: 23px;
   flex: none;
+}
+html body,
+#root,
+.desk,
+header,
+.toolbar,
+.section-title {
+  background-color: var(--canvas);
+  color: var(--ink);
 }
 #root {
   height: 100dvh;
@@ -791,6 +802,17 @@ footer .icon {
     color: var(--ink);
     background: var(--canvas);
   }
+  .desk .box,
+  .desk .card:not([aria-pressed='true']) {
+    background: var(--fill);
+    border-color: #3a4860;
+  }
+  .desk .box:focus-within {
+    border-color: var(--blue);
+  }
+  .desk .card[aria-pressed='true'] {
+    background: #1d2a41;
+  }
   .send,
   .send:hover:not(:disabled) {
     background: #244fe2;
@@ -886,6 +908,19 @@ footer .icon {
 .modebar dialog p {
   margin-top: 8px;
   color: var(--soft);
+}
+.draft-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.draft-choice input {
+  width: 17px;
+  height: 17px;
+  accent-color: #244fe2;
 }
 .modebar dialog div {
   display: flex;

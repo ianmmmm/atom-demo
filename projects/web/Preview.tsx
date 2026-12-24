@@ -10,6 +10,8 @@ export type VersionControls = {
 type Load = {
   browserOnly?: boolean
   managed?: boolean
+  cloudDraft?: boolean
+  conflict?: boolean
   reactForms?: boolean
   mode?: 'current' | 'trial' | 'history'
   version?: number
@@ -41,6 +43,7 @@ export function Preview({
   const [status, report] = useState('')
   const [ready, enable] = useState<Load>()
   const [saving, save] = useState(false)
+  const [includeDraft, setIncludeDraft] = useState(true)
   const [confirming, confirm] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
   const writeDialog = useRef<HTMLDialogElement>(null)
@@ -58,6 +61,8 @@ export function Preview({
   const path = 'projects/' + project + '/snapshots/' + id + '/preview'
   const restore = ready?.mode === 'history'
   const formal = ready?.mode === 'current'
+  const dirty = !!ready?.cloudDraft && ready.revision > 0
+  const carry = dirty && !ready?.conflict && includeDraft
   useEffect(() => {
     if (confirming) dialog.current?.showModal()
     else dialog.current?.close()
@@ -76,7 +81,7 @@ export function Preview({
           binding: ready.binding,
           revision: ready.revision,
           operation: crypto.randomUUID(),
-          promote: restore ? 'restore' : 'adopt',
+          promote: restore ? 'restore' : carry ? 'adoptWithData' : 'adopt',
         },
         csrf,
         75000,
@@ -94,6 +99,7 @@ export function Preview({
       busy = false
     enable(undefined)
     confirm(false)
+    setIncludeDraft(true)
     setChange(undefined)
     const frame = document.createElement('iframe')
     const channel = new MessageChannel()
@@ -139,9 +145,13 @@ export function Preview({
                 ? '隔离预览 · 点击应用后可使用键盘'
                 : (bundle.mode === 'current'
                     ? '云端数据 · 修订 '
-                    : bundle.mode
-                      ? '试用副本 · 修订 '
-                      : '已连接 · 数据修订 ') + bundle.revision,
+                    : bundle.cloudDraft
+                      ? bundle.conflict
+                        ? '数据冲突 · 草稿修订 '
+                        : '云端草稿 · 修订 '
+                      : bundle.mode
+                        ? '临时副本 · 修订 '
+                        : '已连接 · 数据修订 ') + bundle.revision,
             )
           }
           return
@@ -149,6 +159,11 @@ export function Preview({
         if (bundle.browserOnly || !Number.isSafeInteger(data.id)) return
         if (busy) return port.postMessage({ id: data.id, error: true })
         if (!data.action || typeof data.action.type !== 'string') return stop('应用请求无效。')
+        if (bundle.conflict && data.action.type !== 'list') {
+          port.postMessage({ id: data.id, error: true })
+          report('正式数据有冲突，当前草稿仅可查看。')
+          return
+        }
         busy = true
         if (data.action.type !== 'list') save(true)
         if (bundle.managed && bundle.mode === 'current' && data.action.type !== 'list') {
@@ -174,7 +189,7 @@ export function Preview({
           }
         }
         report(
-          bundle.mode === 'current' && data.action.type !== 'list'
+          (bundle.mode === 'current' || bundle.cloudDraft) && data.action.type !== 'list'
             ? '正在保存到云端…'
             : '正在处理…',
         )
@@ -192,6 +207,10 @@ export function Preview({
           )
           if (closed) return
           bundle.revision = reply.revision
+          if (bundle.cloudDraft && data.action.type !== 'list') {
+            enable({ ...bundle })
+            report('草稿数据已保存到云端 · 修订 ' + bundle.revision)
+          }
           port.postMessage({ id: data.id, value: reply.rows })
         } catch (e) {
           stop(problem(e))
@@ -256,15 +275,19 @@ export function Preview({
             <small>
               {ready?.browserOnly
                 ? '仅保存代码，刷新后应用内状态重置。'
-                : formal
-                  ? ready?.managed
-                    ? '确认后写入云端'
-                    : '操作自动保存到云端'
-                  : ready
-                    ? '仅操作副本，离开预览后丢弃试用改动。'
-                    : error
-                      ? '请重新打开或查看源码。'
-                      : '请等待数据加载完成。'}
+                : ready?.cloudDraft
+                  ? ready.conflict
+                    ? '正式数据已变更，存在冲突。草稿暂时只读。'
+                    : '数据自动保存到云端草稿，刷新和继续修改后保留。'
+                  : formal
+                    ? ready?.managed
+                      ? '确认后写入云端'
+                      : '操作自动保存到云端'
+                    : ready
+                      ? '临时副本，操作不会保存或影响正式数据。'
+                      : error
+                        ? '请重新打开或查看源码。'
+                        : '请等待数据加载完成。'}
             </small>
           </div>
           {!error && (restore || ready?.canAdopt) && (
@@ -298,10 +321,28 @@ export function Preview({
                     ? '采用后，修改正式数据时需要你确认。'
                     : '采用后，正式使用中的改动会自动保存到云端。'}
             </p>
+            {dirty && !ready?.conflict && (
+              <label className="draft-choice">
+                <input
+                  type="checkbox"
+                  checked={includeDraft}
+                  onChange={(event) => setIncludeDraft(event.target.checked)}
+                />
+                同时采用云端草稿数据
+              </label>
+            )}
             <p>
               {ready?.browserOnly
                 ? '应用将重新加载，当前预览中的操作不会带入。'
-                : '保留最新正式数据，当前试用改动不会带入。'}
+                : ready?.conflict
+                  ? '草稿与正式数据有冲突。本次只能采用代码，草稿改动不会带入。'
+                  : ready?.cloudDraft
+                    ? carry
+                      ? '草稿中新增和修改的记录将写入正式数据。'
+                      : dirty
+                        ? '仅采用代码，草稿中的改动不会带入正式数据。'
+                        : '保留最新的正式数据。'
+                    : '保留最新正式数据，当前试用改动不会带入。'}
             </p>
             <div>
               <button onClick={() => confirm(false)}>取消</button>

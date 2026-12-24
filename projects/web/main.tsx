@@ -111,7 +111,7 @@ function Message({
             ? p.browserOnly
               ? '前端构建通过，草稿已保存。请在预览中验证交互。'
               : p.managed
-                ? '已构建 React 应用并验证内置 Node.js 数据接口。可先在副本中试用。'
+                ? '已构建 React 应用并验证内置 Node.js 数据接口。最新草稿的数据会自动保存到云端。'
                 : p.built
                   ? '已通过云端构建和 Node.js 接口验证，草稿可试用。'
                   : '已保存草稿，静态检查通过。'

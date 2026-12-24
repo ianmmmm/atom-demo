@@ -8,6 +8,16 @@ CREATE TABLE IF NOT EXISTS b35.data (
   revision integer NOT NULL DEFAULT 0,
   records jsonb NOT NULL DEFAULT '[]' CHECK(jsonb_array_length(records)<=50)
 );
+-- Mutable draft rows live outside the adopted data. Advancing the version starts a new workspace.
+CREATE TABLE IF NOT EXISTS b35.draft_data (
+  project uuid NOT NULL REFERENCES b35.data(project),
+  head integer NOT NULL CHECK(head BETWEEN 0 AND 64),
+  revision integer NOT NULL CHECK(revision BETWEEN 1 AND 1000),
+  baseline jsonb NOT NULL CHECK(jsonb_array_length(baseline)<=50),
+  records jsonb NOT NULL CHECK(jsonb_array_length(records)<=50),
+  PRIMARY KEY(project,head)
+);
+GRANT SELECT,INSERT,UPDATE(revision,baseline,records) ON b35.draft_data TO atom_b3_app;
 CREATE TABLE IF NOT EXISTS b35.versions (
   project uuid NOT NULL REFERENCES b35.data(project),
   number integer NOT NULL CHECK(number BETWEEN 1 AND 64),

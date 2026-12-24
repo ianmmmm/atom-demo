@@ -7,6 +7,7 @@ import { candidate } from '../../server/execution/candidate.ts'
 import { digest } from '../../server/agent/guard.ts'
 import { auth, unifiedFixture } from './unified-fixture.ts'
 import { createProjectApi } from '../api.ts'
+import { rebaseDraft } from '../draft-data.ts'
 import { Versions } from '../versions.ts'
 import type { ProjectStore } from '../store.ts'
 import type { Target } from '../submission.ts'
@@ -305,4 +306,87 @@ test('B3-05-03 • managed example failure is repaired in-loop, without an opera
   assert('rows' in added && added.rows[0]?.name === 'Second')
   await assert.rejects(act({ type: 'create', name: 'Stale' }), /STALE_PREVIEW/)
   assert.equal(requests.length, 6)
+})
+
+test('B3-05-05 • draft data survives a new service instance, follows edits and stays separate until adoption', async (t) => {
+  const { db, store, worker, owner, reviewer } = await unifiedFixture({ managed: 'direct' })
+  t.after(async () => {
+    await worker.close()
+    await db.close()
+  })
+  const { projectId } = await worker.submit(owner, submit('fullstack'))
+  await expectState(store, owner, projectId, 'saved')
+  async function latest() {
+    const { project } = await store.timeline(owner, projectId, 0)
+    return store.snapshot(owner, projectId, project.latest!)
+  }
+  async function edit() {
+    const { project } = await store.timeline(owner, projectId, 0)
+    await worker.submit(owner, {
+      projectId,
+      baseId: project.latest,
+      revision: project.revision,
+      requestId: randomUUID(),
+      goal: '更新标题',
+    })
+    await expectState(store, owner, projectId, 'saved')
+    return latest()
+  }
+  async function open(draft: Awaited<ReturnType<typeof latest>>) {
+    const versions = new Versions(store, reviewer)
+    const post = (payload: object) => versions.request(owner, projectId, draft, payload)
+    const initial = await post({})
+    assert('binding' in initial)
+    let revision = initial.revision
+    const body = (input: object) => ({
+      ...input,
+      binding: initial.binding,
+      operation: randomUUID(),
+      revision,
+    })
+    const call = async (input: object) => {
+      const response = await post(body(input))
+      assert('rows' in response)
+      revision = response.revision
+      return response.rows.map((row) => row.name)
+    }
+    const names = await call({ action: { type: 'list' } })
+    return {
+      names,
+      create: (name: string) => call({ action: { type: 'create', name } }),
+      adopt: () => post(body({ promote: 'adoptWithData' })),
+    }
+  }
+  const one = await latest()
+  const first = await open(one),
+    stale = await open(one)
+  assert.deepEqual(await first.create('Pen'), ['Pen'])
+  await assert.rejects(stale.create('Late'), /STALE_PREVIEW/)
+  assert.deepEqual((await open(one)).names, ['Pen'])
+  const two = await edit()
+  await assert.rejects(first.create('Old'), /STALE_PREVIEW/)
+  const second = await open(two)
+  assert.deepEqual(second.names, ['Pen'])
+  await second.adopt()
+  const formal = await open(two)
+  assert.deepEqual(formal.names, ['Pen'])
+  const three = await edit()
+  const third = await open(three)
+  assert.deepEqual(await third.create('Pencil'), ['Pen', 'Pencil'])
+  assert.deepEqual((await open(two)).names, ['Pen'])
+  assert.deepEqual(await formal.create('Ink'), ['Pen', 'Ink'])
+  await assert.rejects(third.adopt(), /STALE_PREVIEW/)
+  const rebased = await open(three)
+  assert.deepEqual(rebased.names, ['Pen', 'Ink', 'Pencil'])
+  await rebased.adopt()
+  assert.deepEqual((await open(three)).names, ['Pen', 'Ink', 'Pencil'])
+})
+
+test('B3-05-05 • a live edit of the same field blocks transfer, unrelated fields survive', () => {
+  const before = { id: 'row', count: 3, name: 'Pen' }
+  const saved = { baseline: [before], records: [{ ...before, count: 5 }], revision: 1 }
+  assert.equal(rebaseDraft(saved, [{ ...before, count: 4 }]).conflict, true)
+  assert.deepEqual(rebaseDraft(saved, [{ ...before, name: 'Pencil' }]).records, [
+    { ...before, name: 'Pencil', count: 5 },
+  ])
 })

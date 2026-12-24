@@ -337,6 +337,7 @@ test('B3-05-01 • a single workspace handles both runtimes, trial isolation, ve
   await frame.getByText('Items 0').click()
   await frame.getByText('Items 1').waitFor()
   await button('采用为 V1').click()
+  await page.getByLabel('同时采用云端草稿数据').uncheck()
   await button('确认采用').click()
   await page.getByText('V1 · 正式使用').waitFor()
   await frame.getByText('Items 0').click()
@@ -420,25 +421,45 @@ test('B3-05-03 • managed data actions, cancellation, reopen, edit and restore 
       sameSite: 'Strict',
     },
   ])
+  await page.emulateMedia({ colorScheme: 'dark' })
   await page.goto(url)
   await page.getByLabel('应用需求').fill('做一个清单，数据需要保存在云端')
   await button('发送').click()
   const frame = page.frameLocator('iframe')
   await frame.getByText('Items 0').click()
   await frame.getByText('Items 1').waitFor()
+  await page.getByText(/数据自动保存到云端草稿/).waitFor()
+  for (const scheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme: scheme })
+    const theme = await page.evaluate(() => {
+      return {
+        root: getComputedStyle(document.querySelector('#root')!).backgroundColor,
+        header: getComputedStyle(document.querySelector('header')!).backgroundColor,
+        desk: getComputedStyle(document.querySelector('.desk')!).backgroundColor,
+        text: getComputedStyle(document.querySelector('.section-title')!).color,
+      }
+    })
+    assert.equal(theme.desk, theme.root)
+    assert.equal(theme.header, theme.root)
+    assert.equal(theme.root, scheme === 'dark' ? 'rgb(21, 25, 35)' : 'rgb(255, 255, 255)')
+    assert.equal(theme.text, scheme === 'dark' ? 'rgb(237, 242, 255)' : 'rgb(23, 30, 50)')
+  }
+  await page.reload()
+  await frame.getByText('Items 1').waitFor()
   await button('采用为 V1').click()
+  assert(await page.getByLabel('同时采用云端草稿数据').isChecked())
   await button('确认采用').click()
   await page.getByText('V1 · 正式使用').waitFor()
-  await frame.getByText('Items 0').click()
+  await frame.getByText('Items 1').click()
   await page.getByRole('dialog').getByText(/Paper/).waitFor()
   await button('取消写入').click()
   await page.getByText('已取消，正式数据未改动。').waitFor()
   await page.reload()
-  await frame.getByText('Items 0').click()
+  await frame.getByText('Items 1').click()
   await button('确认写入').click()
-  await frame.getByText('Items 1').waitFor()
+  await frame.getByText('Items 2').waitFor()
   await page.reload()
-  await frame.getByText('Items 1').waitFor()
+  await frame.getByText('Items 2').waitFor()
   assert.equal(requests.length, 4)
   await page.getByLabel('继续对话').fill('优化布局，保留原有功能')
   await button('发送').click()
@@ -450,7 +471,7 @@ test('B3-05-03 • managed data actions, cancellation, reopen, edit and restore 
   await button('确认恢复').click()
   await page.getByText('V3 · 正式使用').waitFor()
   await page.reload()
-  await frame.getByText('Items 1').waitFor()
+  await frame.getByText('Items 2').waitFor()
   assert.equal(requests.length, 7)
   assert.deepEqual(builds, [])
   assert.deepEqual(errors, [])

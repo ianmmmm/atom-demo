@@ -76,6 +76,7 @@ const messages: Record<string, string> = {
   PREVIEW_DOWN: '暂时无法连接预览服务，草稿仍可查看。',
   BAD_RELEASE: '构建产物与草稿不匹配，已停止加载。',
   NOT_REVIEWED: '这份草稿没有匹配的预审产物，可继续查看源码。',
+  DRAFT_CONFLICT: '草稿与正式数据发生冲突，已保留两份数据。请重新打开查看。',
   STALE_PREVIEW: '试用数据已更新或已过期，请重新打开。',
   SESSION: '浏览器身份已过期，请刷新页面。',
   BUSY: '项目正在处理另一条请求，已保留输入。',
