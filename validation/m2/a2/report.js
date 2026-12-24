@@ -59,9 +59,6 @@ async function refresh() {
       )
       el('rows').append(row)
     }
-    if (reports.some((r) => r.trace.sandbox === 'trusted-fixtures-only'))
-      el('note').textContent =
-        'Chromium 进程沙箱不可用。本轮仅运行固定可信样本，故障按预期拦截才算通过。'
     if (phase === 'running') setTimeout(refresh, 4000)
   } catch {
     el('info').textContent = '读取失败，请刷新重试。'

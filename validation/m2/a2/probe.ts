@@ -4,7 +4,11 @@ import type { Task } from '../a1/shared/tasks.ts'
 
 export type Observation = {
   chromium?: string
-  sandbox?: 'enabled' | 'trusted-fixtures-only'
+  sandbox?: 'enabled'
+  rootState?: 'committed' | 'exception'
+  reactError?: string
+  pageError?: string
+  apiCalls?: number
   api?: boolean
   phase?: string
   rowIds?: string[]
@@ -14,32 +18,33 @@ export type Observation = {
   closed?: boolean
 }
 type Failure = 'runtime' | 'mount' | 'interaction'
-/** Launch only for catalog-verified inputs. Record host restrictions instead of claiming sandbox support. */
+/* Browser isolation is mandatory even though all fixture hashes are pinned. */
 async function launch(obs: Observation): Promise<Browser> {
-  const settings = {
+  const browser = await chromium.launch({
+    chromiumSandbox: true,
     headless: true,
-    timeout: 25000,
+    timeout: 30000,
     env: {
       HOME: process.env.HOME ?? '/tmp',
       PATH: '/usr/bin:/bin',
       PLAYWRIGHT_BROWSERS_PATH: '/opt/browsers',
     },
-  }
-  try {
-    const browser = await chromium.launch({ ...settings, chromiumSandbox: true })
-    obs.sandbox = 'enabled'
-    return browser
-  } catch (e) {
-    if (
-      !(e instanceof Error) ||
-      !/No usable sandbox|Failed to move to new namespace|Operation not permitted|zygote_host_impl_linux|setuid sandbox/i.test(
-        e.message,
-      )
-    )
-      throw e
-    obs.sandbox = 'trusted-fixtures-only'
-    return chromium.launch({ ...settings, chromiumSandbox: false })
-  }
+  })
+  obs.sandbox = 'enabled'
+  return browser
+}
+
+/** Report bounded categories only, never page messages, source or stack traces. */
+function pageIssue(error: Error): string {
+  const msg = error.message
+  if (/React is not defined/.test(msg)) return 'MISSING_REACT'
+  if (/localStorage|sessionStorage|SecurityError|cross-origin/i.test(msg)) return 'ACCESS_DENIED'
+  if (/postMessage|MessagePort|clone/i.test(msg)) return 'CHANNEL'
+  if (/A1_RENDER_FAILURE/.test(msg)) return 'FIXTURE_RENDER_THROW'
+  if (/SyntaxError|Unexpected token|import.meta/.test(msg)) return 'SCRIPT_SYNTAX'
+  return ['ReferenceError', 'TypeError', 'SyntaxError', 'SecurityError'].includes(error.name)
+    ? error.name
+    : 'PAGE_ERROR'
 }
 
 /** Test the built UI via its loopback API. Infrastructure exceptions propagate without being labeled app failures. */
@@ -71,7 +76,7 @@ export async function probe(
     signal.throwIfAborted()
     obs.chromium = browser.version()
     const page = await browser.newPage({ serviceWorkers: 'block' })
-    page.setDefaultTimeout(9000)
+    page.setDefaultTimeout(15000)
     obs.blocked = 0
     await page.route('**/*', (route) => {
       const url = new URL(route.request().url())
@@ -83,16 +88,34 @@ export async function probe(
       obs.blocked = (obs.blocked ?? 0) + 1
       return route.abort()
     })
-    let crashed = false
-    page.on('pageerror', () => {
-      crashed = true
+    obs.apiCalls = 0
+    page.on('response', (r) => {
+      if (r.url() === origin + '/tasks' && r.status() === 200)
+        obs.apiCalls = (obs.apiCalls ?? 0) + 1
+    })
+    page.on('pageerror', (e) => {
+      obs.pageError ??= pageIssue(e)
     })
     obs.phase = 'startup'
     await page.goto(origin, { waitUntil: 'load' })
     const frame = page.frameLocator('iframe')
     const root = frame.locator('#root[data-state]')
     await root.waitFor({ state: 'attached' })
-    if (crashed || (await root.getAttribute('data-state')) === 'exception') return 'runtime'
+    const state = await root.getAttribute('data-state')
+    assert.ok(state === 'committed' || state === 'exception')
+    obs.rootState = state
+    if (state === 'exception') {
+      const reason = await root.getAttribute('data-reason')
+      obs.reactError =
+        reason &&
+        ['FIXTURE_RENDER_THROW', 'MISSING_REACT', 'REACT_INVARIANT', 'REFERENCE', 'TYPE'].includes(
+          reason,
+        )
+          ? reason
+          : 'OTHER'
+      return 'runtime'
+    }
+    if (obs.pageError) throw Error('PAGE_ERROR')
     obs.phase = 'mount'
     if (!(await frame.getByRole('heading', { name: '我的待办' }).isVisible())) return 'mount'
     obs.phase = 'interaction'
@@ -135,7 +158,7 @@ export async function probe(
     await boxes.nth(1).waitFor({ state: 'detached' })
     const kept = await second.evaluate((node) => node.isConnected)
     obs.remaining = kept ? ids[1] : ids[0]
-    if (crashed) return 'runtime'
+    if (obs.pageError) throw Error('PAGE_ERROR')
     if (!kept || (await boxes.count()) !== 1 || (await boxes.first().isChecked()))
       return 'interaction'
     obs.phase = 'complete'

@@ -3,30 +3,50 @@ import { useLayoutEffect } from 'react'
 import App from './client/App.tsx'
 import type { Action, Task } from './shared/tasks.ts'
 
-let sequence=0
-const requests=new Map<number,{ok:(value:Task[])=>void,fail:()=>void}>()
+let sequence = 0
+const requests = new Map<number, { ok: (value: Task[]) => void; fail: () => void }>()
 
 /** Bind the opaque preview frame to its host without giving the application network credentials. */
-window.addEventListener('message',function attach(e){
-  if(e.source!==parent || e.data!=='init'||!e.ports[0])return
-  window.removeEventListener('message',attach)
-  const port=e.ports[0]
-  port.onmessage=({data})=>{
-    const request=requests.get(data.id)
-    if(!request)return
+window.addEventListener('message', function attach(e) {
+  if (e.source !== parent || e.data !== 'init' || !e.ports[0]) return
+  window.removeEventListener('message', attach)
+  const port = e.ports[0]
+  port.onmessage = ({ data }) => {
+    const request = requests.get(data.id)
+    if (!request) return
     requests.delete(data.id)
-    if(data.error)request.fail()
+    if (data.error) request.fail()
     else request.ok(data.rows)
   }
-  const call=(action:Action):Promise<Task[]>=>new Promise((ok,fail)=>{
-    const id=++sequence
-    requests.set(id,{ok,fail})
-    port.postMessage({id,action})
-  })
-  const root=document.getElementById('root')!
-  function Preview(){
-    useLayoutEffect(()=>{root.dataset.state='committed'},[])
-    return <App call={call}/>
+  const call = (action: Action): Promise<Task[]> =>
+    new Promise((ok, fail) => {
+      const id = ++sequence
+      requests.set(id, { ok, fail })
+      port.postMessage({ id, action })
+    })
+  const root = document.getElementById('root')!
+  function Preview() {
+    useLayoutEffect(() => {
+      root.dataset.state = 'committed'
+    }, [])
+    return <App call={call} />
   }
-  createRoot(root,{onUncaughtError:()=>{root.dataset.state='exception'}}).render(<Preview/>)
+  createRoot(root, {
+    onUncaughtError: (error: unknown) => {
+      const message = error instanceof Error ? error.message : ''
+      root.dataset.reason =
+        message === 'A1_RENDER_FAILURE'
+          ? 'FIXTURE_RENDER_THROW'
+          : /React is not defined/.test(message)
+            ? 'MISSING_REACT'
+            : /Minified React error #/.test(message)
+              ? 'REACT_INVARIANT'
+              : error instanceof ReferenceError
+                ? 'REFERENCE'
+                : error instanceof TypeError
+                  ? 'TYPE'
+                  : 'OTHER'
+      root.dataset.state = 'exception'
+    },
+  }).render(<Preview />)
 })

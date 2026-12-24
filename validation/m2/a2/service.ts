@@ -114,7 +114,8 @@ async function run(name: Name): Promise<void> {
         : name === 'timeout'
           ? result.status === 'timeout' && trace.ready && trace.forced
           : result.status === 'code_error' && result.stage === name
-  record.verified = !!(cleaned && matched && !trace.failure)
+  const expectedRender = name !== 'runtime' || trace.reactError === 'FIXTURE_RENDER_THROW'
+  record.verified = !!(cleaned && matched && expectedRender && !trace.failure)
   console.info(
     'A2 finish',
     name,
