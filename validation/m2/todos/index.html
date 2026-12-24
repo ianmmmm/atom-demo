@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>拾光 · 云端清单</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body class="shell">
+    <header>
+      <strong><span class="logo">✳</span>拾光</strong>
+      <nav aria-label="预览版本">
+        <button data-mode="current" aria-pressed="true">当前版</button
+        ><button data-mode="history">历史预览</button
+        ><button data-mode="trial">候选试用</button>
+      </nav>
+      <span id="status" role="status">读取中…</span>
+    </header>
+    <div id="warning" hidden></div>
+    <iframe sandbox="allow-scripts" title="清单应用"></iframe>
+    <script src="/host.js"></script>
+  </body>
+</html>

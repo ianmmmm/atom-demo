@@ -1,0 +1,8 @@
+*
+!*.ts
+!*.tsx
+!*.html
+!style.css
+!schema.sql
+!tsconfig.json
+!package*.json
