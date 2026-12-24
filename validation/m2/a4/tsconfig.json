@@ -1,0 +1,10 @@
+{
+  "extends": "../a3/tsconfig.json",
+  "compilerOptions": { "rootDir": "../../..", "outDir": "dist", "types": ["node"] },
+  "include": [
+    "*.ts",
+    "../a3/worker.ts",
+    "../a3/protocol.ts",
+    "../../../server/execution/preview.ts"
+  ]
+}

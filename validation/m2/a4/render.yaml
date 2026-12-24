@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: atom-a4-review
+    runtime: docker
+    branch: a4-cloud-review
+    dockerfilePath: ./validation/m2/a4/Dockerfile
+    dockerContext: .
+    region: oregon
+    plan: free
+    autoDeployTrigger: "off"
+    healthCheckPath: /healthz
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: atom-a0p-data
+          property: connectionString
