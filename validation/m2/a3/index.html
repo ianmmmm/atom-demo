@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>我的待办 · Atom 云端预览</title>
+  <link rel="stylesheet" href="/style.css" />
+  <body>
+    <header>
+      <strong>✳ Atom</strong><span>云端预览</span><button id="reload">重新打开</button>
+    </header>
+    <main>
+      <div class="line">
+        <b>待办清单 <small>V1</small></b
+        ><span id="state" role="status">正在读取云端版本…</span>
+      </div>
+      <section>
+        <div id="notice">正在唤醒服务…</div>
+        <iframe title="待办应用" sandbox="allow-scripts" hidden></iframe>
+      </section>
+      <div class="line">
+        <span id="details">正在核对构建产物</span><button id="retry" hidden>重试保存</button>
+      </div>
+      <footer>
+        固定样本 · 仅供测试，请勿输入个人信息。当前浏览器凭证用于重开项目，清除 Cookie
+        后无法找回。<br />每个项目最多 40 条待办，免费库预计于 2027 年 1 月 23 日到期。
+      </footer>
+      <details>
+        <summary>重开验证</summary>
+        <p>
+          对照云端版本与数据代次，连续打开 10 次，再进行 10
+          次无缓存页面重载。每次验证列表和筛选按钮，不改写记录。
+        </p>
+        <button id="bench">开始验证</button>
+        <pre id="metrics"></pre>
+      </details>
+    </main>
+    <script nonce="NONCE" src="/host.js"></script>
+  </body>
+</html>

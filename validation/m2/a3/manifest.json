@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "contract": "tasks-v1",
+  "schema": "tasks-v1",
+  "node": "v22.24.0",
+  "template": {
+    "id": "atom-react-node-v1",
+    "entries": ["client/App.tsx", "server/api.ts"],
+    "packages": {
+      "react": "19.3.1",
+      "react-dom": "19.3.1",
+      "typescript": "5.9.3",
+      "vite": "7.3.8"
+    }
+  },
+  "lock": "53520589b58c75e3cf0d9fdc7474fc9538d5ab609d6087154775d0cb43edc060",
+  "adapter": "e670554e9ba05c2f73231ff4702e483b16139ff4d7902c5ff3e381ac9c74dc46",
+  "policy": "d890025eb29df7ce3aa3c3204aa6183214bc606f74401e365c719a26a670a98c",
+  "evidence": {
+    "commit": "dc195e465cb3e44754c7beff5f270d0a88a34dab",
+    "checkId": "cf780f81-9baf-4f15-9c22-bf38be0bc273"
+  },
+  "source": "4434649bcbad76395985426084be07b586ecf158fb1f637701f442dab503e2e7",
+  "client": "632c0946799eba9d787efd7f2b01da25d88b1e1bd238285b56773c3bc6b6c71f",
+  "server": "fe295ea627479c533c2711f9bebc2bf50147023d2529761c01c8ce18df7d9f0d"
+}

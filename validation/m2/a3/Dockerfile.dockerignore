@@ -1,0 +1,16 @@
+**
+!package.json
+!package-lock.json
+!validation/m2/a1/client/*
+!validation/m2/a1/server/*
+!validation/m2/a1/shared/*
+!validation/m2/a1/template.d.ts
+!validation/m2/a2/builder.mjs
+!validation/m2/a2/entry.tsx.in
+!validation/m2/a3/*.ts
+!validation/m2/a3/*.json
+!validation/m2/a3/*.sql
+!validation/m2/a3/pack.mjs
+!validation/m2/a3/host.js
+!validation/m2/a3/index.html
+!validation/m2/a3/style.css
