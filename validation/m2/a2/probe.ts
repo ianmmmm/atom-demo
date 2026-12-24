@@ -9,6 +9,7 @@ export type Observation = {
   reactError?: string
   pageError?: string
   apiCalls?: number
+  serviceWorkers?: number
   api?: boolean
   phase?: string
   rowIds?: string[]
@@ -75,7 +76,9 @@ export async function probe(
   try {
     signal.throwIfAborted()
     obs.chromium = browser.version()
-    const page = await browser.newPage({ serviceWorkers: 'block' })
+    // The Playwright block shim reads navigator.serviceWorker in opaque frames.
+    // Enforce worker-src 'none' in both documents instead, with a fresh context.
+    const page = await browser.newPage()
     page.setDefaultTimeout(15000)
     obs.blocked = 0
     await page.route('**/*', (route) => {
@@ -101,6 +104,9 @@ export async function probe(
     const frame = page.frameLocator('iframe')
     const root = frame.locator('#root[data-state]')
     await root.waitFor({ state: 'attached' })
+    obs.serviceWorkers = page.context().serviceWorkers().length
+    assert.equal(obs.serviceWorkers, 0)
+    if (obs.pageError) throw Error('PAGE_ERROR')
     const state = await root.getAttribute('data-state')
     assert.ok(state === 'committed' || state === 'exception')
     obs.rootState = state
@@ -115,7 +121,6 @@ export async function probe(
           : 'OTHER'
       return 'runtime'
     }
-    if (obs.pageError) throw Error('PAGE_ERROR')
     obs.phase = 'mount'
     if (!(await frame.getByRole('heading', { name: '我的待办' }).isVisible())) return 'mount'
     obs.phase = 'interaction'
@@ -127,6 +132,7 @@ export async function probe(
     const title = '校对周报'
     const ids: string[] = []
     for (let i = 0; i < 2; i++) {
+      obs.phase = 'add-' + (i + 1)
       await box.fill(title)
       const [answer] = await Promise.all([result(), add.click()])
       assert.equal(answer.status(), 200)
@@ -140,6 +146,7 @@ export async function probe(
       await boxes.nth(i).waitFor()
     }
     obs.rowIds = ids
+    obs.phase = 'toggle'
     const second = await boxes.nth(1).elementHandle()
     const [changed] = await Promise.all([result(), boxes.first().click()])
     assert.equal(changed.status(), 200)
@@ -154,10 +161,15 @@ export async function probe(
       ],
     )
     await frame.locator('input[type=checkbox]:checked').waitFor()
+    obs.phase = 'filter'
     await frame.getByRole('button', { name: '只看未完成' }).click()
     await boxes.nth(1).waitFor({ state: 'detached' })
     const kept = await second.evaluate((node) => node.isConnected)
     obs.remaining = kept ? ids[1] : ids[0]
+    obs.phase = 'interaction'
+    obs.serviceWorkers = page.context().serviceWorkers().length
+    assert.equal(obs.serviceWorkers, 0)
+    assert.equal(obs.apiCalls, 4)
     if (obs.pageError) throw Error('PAGE_ERROR')
     if (!kept || (await boxes.count()) !== 1 || (await boxes.first().isChecked()))
       return 'interaction'

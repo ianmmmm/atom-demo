@@ -43,7 +43,7 @@ const app = createServer(async (req, res) => {
   const frame = req.url === '/frame'
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'; " +
+    "default-src 'none'; worker-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'; " +
       (frame
         ? "frame-ancestors 'self'; sandbox allow-scripts"
         : "connect-src 'self'; frame-src 'self'; frame-ancestors 'none'"),
