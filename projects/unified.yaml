@@ -45,3 +45,18 @@ services:
           envVarKey: RUNNER_TOKEN
       - key: OPERATOR_DIGEST
         value: "df07d75c4ba43e88020ca4503c5b4d1daa8b9893b8233c6b61d8f8787fd8dfee"
+      - key: API_URL
+        fromService:
+          type: web
+          name: atom-b34-studio
+          envVarKey: API_URL
+      - key: MODEL
+        fromService:
+          type: web
+          name: atom-b34-studio
+          envVarKey: MODEL
+      - key: CD_API_KEY
+        fromService:
+          type: web
+          name: atom-b34-studio
+          envVarKey: CD_API_KEY
