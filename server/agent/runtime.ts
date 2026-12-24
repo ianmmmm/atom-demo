@@ -5,13 +5,21 @@ import { buildRequest, maxOutput, type Input, type Options } from './context.ts'
 import { decode, envelope, responseShape, type Model, type Call, type Usage } from './model.ts'
 import { digest, ensure, Fault, fields, text } from './guard.ts'
 import { PolicyFault, Toolbox, type Evidence, type End } from './tools.ts'
+import { ProjectTools, type ProjectOptions, type ProjectResult } from './project-tools.ts'
 import type { Budget } from './budget.ts'
 
 type Phase = 'ready' | 'deciding' | 'executing' | 'probing' | 'ended'
 type Outcome =
   | End
   | {
-      reason: 'failed' | 'denied' | 'expired' | 'cancelled' | 'exhausted' | 'no_progress'
+      reason:
+        | 'draft_requested'
+        | 'failed'
+        | 'denied'
+        | 'expired'
+        | 'cancelled'
+        | 'exhausted'
+        | 'no_progress'
       detail?: string
     }
 type Event = {
@@ -72,6 +80,17 @@ export class Run {
   readonly maxTurns: number
   private input?: Input
   private tools?: Toolbox
+  private project?: ProjectTools
+  private snapshot?: ProjectResult
+  /** Internal handoff only. Status and browser probe APIs never contain project sources. */
+  get projectDraft(): ProjectResult | undefined {
+    return this.snapshot
+  }
+  private resolveCompletion!: () => void
+  /** Resolves on any terminal path, including cancellation during an in-flight send. */
+  readonly finished = new Promise<void>((resolve) => {
+    this.resolveCompletion = resolve
+  })
   private phase: Phase = 'ready'
   private turns = 0
   private deadline: number
@@ -97,10 +116,12 @@ export class Run {
     private readonly owner: string,
     input: Input,
     private readonly engine: Engine,
+    project?: ProjectOptions,
   ) {
-    this.input = input
+    this.input = project ? structuredClone(input) : input
     if (engine.debug) this.trace = []
-    this.tools = new Toolbox(!input.clarification, !!input.demo)
+    if (project) this.project = new ProjectTools(this.id, this.input, project)
+    else this.tools = new Toolbox(!input.clarification, !!input.demo)
     this.started = engine.now()
     this.deadline = this.started + 180000
     this.maxTurns = Math.min(6, 8 - task.used)
@@ -111,6 +132,7 @@ export class Run {
   get retryable() {
     return (
       this.ended &&
+      this.outcome?.reason !== 'draft_requested' &&
       this.outcome?.reason !== 'delivery_requested' &&
       this.outcome?.reason !== 'answered'
     )
@@ -163,7 +185,9 @@ export class Run {
     this.history = []
     this.input = undefined
     this.tools = undefined
+    this.project = undefined
     this.log({ reason: outcome.reason })
+    this.resolveCompletion()
     if (
       this.engine.interactive &&
       (this.corrected ||
@@ -230,12 +254,21 @@ export class Run {
   async start(): Promise<void> {
     if (this.phase !== 'ready' || !this.active()) return
     try {
+      const project = this.project
+      if (project && this.turns === 0) {
+        this.enter('executing')
+        this.controller = new AbortController()
+        const blocked = await project.initialize(this.controller.signal)
+        if (!this.active()) return
+        this.controller = undefined
+        if (blocked) return this.end(blocked)
+      }
       const left = Math.min(
         this.maxTurns - this.turns,
         this.engine.budget.remaining(this.owner, this.engine.now()),
       )
       if (left <= 0) return this.end({ reason: 'exhausted' })
-      const state = this.tools!.state(left)
+      const state = project?.state(left) ?? this.tools!.state(left)
       const outputLimit = this.engine.interactive && !state.finishOnly ? 16384 : maxOutput
       const { body, cost, removed } = buildRequest(
         this.engine.model.model,
@@ -244,6 +277,7 @@ export class Run {
         this.history,
         this.engine.context,
         outputLimit,
+        project?.protocol,
       )
       this.correction = undefined
       if (!this.active()) return
@@ -271,7 +305,7 @@ export class Run {
       this.responses.add(id)
       let decoded: ReturnType<typeof decode>
       try {
-        decoded = decode(data, this.seen)
+        decoded = decode(data, this.seen, project?.protocol)
       } catch (error) {
         if (!(error instanceof Fault) || !this.active()) throw error
         const issue = error.code
@@ -291,9 +325,22 @@ export class Run {
       this.seen.add(call.call_id)
       if (!this.active()) return
       this.enter('executing')
-      const effect = this.tools!.dispatch(call, state.finishOnly)
+      if (project) this.controller = new AbortController()
+      const effect = project
+        ? await project.dispatch(call, state.finishOnly, this.controller!.signal)
+        : this.tools!.dispatch(call, state.finishOnly)
       if (!this.active()) return
-      this.log({ tool: call.name, call: digest(call.call_id), effect: effect.kind })
+      this.controller = undefined
+      this.log({
+        tool: call.name,
+        call: digest(call.call_id),
+        effect: effect.kind,
+        ...(project ? { profile: project.profile } : {}),
+      })
+      if (effect.kind === 'draft') {
+        this.snapshot = effect.snapshot
+        return this.end({ reason: 'draft_requested' })
+      }
       if (effect.kind === 'end') return this.end(effect.end)
       if (effect.kind === 'probe') {
         const { ref, hash, code } = effect.draft
@@ -324,6 +371,11 @@ export class Run {
           ? 'exhausted'
           : [
                 'POLICY',
+                'PROFILE_REQUIRED',
+                'PROFILE_LOCKED',
+                'STACK_CONFLICT',
+                'IMPORT_DENIED',
+                'INVALID_PATH',
                 'CREDENTIAL',
                 'WRITE_LIMIT',
                 'DENIED',

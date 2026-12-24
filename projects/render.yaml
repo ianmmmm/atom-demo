@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: atom-b1-workbench
+    runtime: docker
+    branch: b1-workbench
+    dockerfilePath: ./projects/Dockerfile
+    dockerContext: .
+    region: oregon
+    plan: free
+    autoDeployTrigger: "off"
+    healthCheckPath: /healthz
+    envVars:
+      - key: PROJECT_DATABASE_URL
+        fromDatabase:
+          name: atom-a0p-data
+          property: connectionString
+      - key: B1_BOOTSTRAP
+        value: enabled
+      - key: B1_GENERATION
+        value: sample

@@ -1,0 +1,59 @@
+import { readFileSync } from 'node:fs'
+import { mountSite } from './site.ts'
+import { Pool } from 'pg'
+import { hostedAgent } from '../server/cloud.ts'
+import { ensure } from '../server/agent/guard.ts'
+import { postgres } from './db.ts'
+import { ProjectStore } from './store.ts'
+import { ProjectService } from './service.ts'
+import { createProjectApi } from './api.ts'
+
+/** Launch the isolated B1 API only with an explicitly configured database and hostname. */
+async function start(): Promise<void> {
+  const env = process.env
+  const host = env.RENDER_EXTERNAL_HOSTNAME ?? env.PUBLIC_HOSTNAME
+  const port = Number(env.PORT ?? 8080)
+  ensure(
+    env.PROJECT_DATABASE_URL && host && Number.isInteger(port) && port > 0 && port < 65536,
+    'CONFIG',
+  )
+  const config =
+    env.B1_GENERATION === 'enabled'
+      ? hostedAgent(env)
+      : env.B1_GENERATION === 'sample'
+        ? (await import('./sample.ts')).sampleConfig()
+        : undefined
+  ensure(env.B1_GENERATION !== 'enabled' || config, 'CONFIG')
+  const pool = new Pool({
+    connectionString: env.PROJECT_DATABASE_URL,
+    max: 6,
+    connectionTimeoutMillis: 5000,
+  })
+  pool.on('error', () => console.warn('Project database connection interrupted'))
+  try {
+    const restricted = env.B1_BOOTSTRAP === 'enabled'
+    if (restricted)
+      for (const name of ['schema', 'access'])
+        await pool.query(readFileSync(new URL('./' + name + '.sql', import.meta.url), 'utf8'))
+    await pool.query('SELECT id FROM b1.projects LIMIT 0')
+    const app = createProjectApi(
+      host,
+      new ProjectService(new ProjectStore(postgres(pool, restricted)), config),
+    )
+    mountSite(app)
+    await app.listen({ host: '0.0.0.0', port })
+    const shutdown = async () => {
+      await app.close()
+      await pool.end()
+    }
+    process.once('SIGTERM', shutdown)
+    process.once('SIGINT', shutdown)
+  } catch (error) {
+    await pool.end()
+    throw error
+  }
+}
+start().catch(() => {
+  console.error('B1 startup failed. Check database, schema and configuration.')
+  process.exitCode = 1
+})

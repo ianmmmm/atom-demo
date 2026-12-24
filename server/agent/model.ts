@@ -140,10 +140,16 @@ function stripIndex(raw: Record<string, unknown>) {
   return item
 }
 
+export type ToolProtocol = {
+  definitions: readonly { name: string }[]
+  parseToolCall: (call: Call, finishOnly: boolean) => unknown
+}
+
 /** Consume exactly one native action. Text and summaries cannot become history, actions or evidence. */
 export function decode(
   data: Record<string, unknown>,
   seen: ReadonlySet<string> = new Set(),
+  protocol: ToolProtocol = { definitions, parseToolCall },
 ): { call: Call; items: unknown[] } {
   ensure(!data.error, 'PROVIDER_ERROR')
   ensure(!data.refusal, 'REFUSAL')
@@ -221,7 +227,7 @@ export function decode(
     ensure(!seen.has(item.call_id) && !ids.has(item.call_id), 'REPLAY')
     ids.add(item.call_id)
     ensure(
-      definitions.some((d) => d.name === item.name),
+      protocol.definitions.some((d) => d.name === item.name),
       'DENIED',
     )
     ensure(cut || item.status === undefined || item.status === 'completed', 'ITEM_STATUS')
@@ -231,7 +237,7 @@ export function decode(
   ensure(!cut, 'OUTPUT_LIMIT')
   ensure(calls.length, 'NO_CALL')
   if (calls.length > 1) {
-    for (const call of calls) parseToolCall(call, false)
+    for (const call of calls) protocol.parseToolCall(call, false)
     throw new Fault('MULTIPLE_CALLS')
   }
   const call = calls[0]!

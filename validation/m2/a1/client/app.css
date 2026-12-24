@@ -1,0 +1,15 @@
+main {
+  max-width: 36rem;
+  margin: 3rem auto;
+  color: #193c33;
+  font: 16px/1.6 system-ui;
+}
+button,
+input {
+  margin: 4px;
+  padding: 8px;
+}
+button[aria-pressed='true'] {
+  background: #195f49;
+  color: white;
+}

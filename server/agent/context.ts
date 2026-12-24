@@ -42,16 +42,19 @@ export function baseSnapshot(raw: unknown): Base | undefined {
       typeof revision === 'number' &&
       Number.isSafeInteger(revision) &&
       revision > 0 &&
-      text(code, 65536) &&
-      Array.isArray(materials) &&
-      materials.length > 0 &&
-      materials.length <= 128,
+      text(code, 65536),
   )
   try {
     wrap(code)
   } catch {
     throw new Fault('INVALID_SOURCE')
   }
+  return { version, revision, code, materials: requirementSnapshot(materials) }
+}
+
+/** Validate, deduplicate and order trusted snapshot materials before building model context. */
+export function requirementSnapshot(materials: unknown): Material[] {
+  ensure(Array.isArray(materials) && materials.length > 0 && materials.length <= 128)
   const unique = new Map<string, Material>()
   for (const m of materials) {
     fields(m, ['id', 'kind', 'order', 'text'])
@@ -76,7 +79,7 @@ export function baseSnapshot(raw: unknown): Base | undefined {
     sorted.some((m) => m.kind === 'requirement'),
     'MISSING_REQUIREMENTS',
   )
-  return { version, revision, code, materials: sorted }
+  return sorted
 }
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 
@@ -88,6 +91,11 @@ export function buildRequest(
   history: readonly unknown[],
   opts: Options = {},
   outputLimit = maxOutput,
+  project?: {
+    instructions: string
+    definitions: readonly { name: string }[]
+    materials?: readonly Material[]
+  },
 ) {
   const measure = opts.measure ?? ((s: string) => Buffer.byteLength(s, 'utf8'))
   const extra = [...(opts.extras ?? [])].sort(
@@ -108,6 +116,7 @@ export function buildRequest(
     goal,
     clarification,
     demo,
+    materials: project?.materials?.map(({ kind, text }) => ({ kind, text })),
     base: base
       ? { code: base.code, materials: base.materials.map(({ kind, text }) => ({ kind, text })) }
       : undefined,
@@ -123,8 +132,8 @@ export function buildRequest(
     const supplements = extra.filter((x) => !removed.includes(x.id)).map((x) => x.body)
     const body = JSON.stringify({
       model,
-      instructions,
-      tools: definitions,
+      instructions: project?.instructions ?? instructions,
+      tools: project?.definitions ?? definitions,
       tool_choice: 'required',
       parallel_tool_calls: false,
       store: false,
@@ -142,7 +151,11 @@ export function buildRequest(
     const group = cut.shift()
     if (!group)
       throw new Fault(
-        history.length ? 'CONTEXT_HISTORY' : base ? 'CONTEXT_BASE' : 'CONTEXT_REQUIRED',
+        history.length
+          ? 'CONTEXT_HISTORY'
+          : base || project?.materials
+            ? 'CONTEXT_BASE'
+            : 'CONTEXT_REQUIRED',
       )
     removed.push(group.id)
   }

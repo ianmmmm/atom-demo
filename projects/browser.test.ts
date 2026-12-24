@@ -1,0 +1,162 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { chromium } from 'playwright-core'
+import { PGlite } from '@electric-sql/pglite'
+import { ProjectStore } from './store.ts'
+import { ProjectService } from './service.ts'
+import { createProjectApi } from './api.ts'
+import { mountSite } from './site.ts'
+import { sampleConfig } from './sample.ts'
+import { compare } from './web/diff.ts'
+
+test('B1-04 • diff reconstructs both file revisions including line endings and large edits', () => {
+  for (const [left, right] of [
+    ['a\nb\nc', 'a\nx\nc'],
+    ['a\n', 'a'],
+    ['', 'new'],
+    ['a\r\n', ''],
+    ['a\n'.repeat(1024), 'b\n'.repeat(1024)],
+  ] as const) {
+    const rows = compare(left, right)
+    assert.equal(
+      rows
+        .filter((r) => r.old)
+        .map((r) => r.text)
+        .join(''),
+      left,
+    )
+    assert.equal(
+      rows
+        .filter((r) => r.next)
+        .map((r) => r.text)
+        .join(''),
+      right,
+    )
+  }
+})
+
+/** Inject the real API and production assets into a fresh HTTPS context, without a listening port. */
+test('B1-04 • desktop and mobile workbench use real storage with disclosed fixture calls', async (t) => {
+  const db = new PGlite()
+  t.after(async () => db.close())
+  for (const name of ['schema', 'access'])
+    await db.exec(await readFile(new URL('./' + name + '.sql', import.meta.url), 'utf8'))
+  const store = new ProjectStore({
+    transaction: (work) =>
+      db.transaction(async (tx) => {
+        await tx.query('SET LOCAL ROLE atom_b1_app')
+        return work(tx)
+      }),
+  })
+  const host = 'atom.test'
+  const api = createProjectApi(host, new ProjectService(store, sampleConfig()))
+  mountSite(api)
+  t.after(async () => api.close())
+  const browser = await chromium.launch({ channel: 'chrome', headless: true })
+  t.after(async () => browser.close())
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const page = await context.newPage()
+  page.setDefaultTimeout(8500)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  let posts = 0,
+    drop = true
+  await context.route('**/*', async (route) => {
+    const req = route.request(),
+      url = new URL(req.url())
+    if (url.hostname !== host) return route.abort()
+    const headers = await req.allHeaders()
+    const result = await api.inject({
+      method: req.method() as 'GET' | 'POST',
+      url: url.pathname,
+      headers: { ...headers, host },
+      payload: req.postData() ?? undefined,
+    })
+    if (result.statusCode >= 400)
+      console.log(url.pathname, result.statusCode, result.body.slice(0, 100))
+    if (url.pathname === '/api/b1/requests' && req.method() === 'POST') {
+      posts++
+      if (drop) {
+        drop = false
+        return route.abort()
+      }
+    }
+    await route.fulfill({
+      status: result.statusCode,
+      headers: Object.fromEntries(Object.entries(result.headers).map(([k, v]) => [k, String(v)])),
+      body: result.rawPayload,
+    })
+  })
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const card = (n: number) => page.locator('.card').filter({ hasText: '草稿 ' + n })
+  const capture = async (name: string) => {
+    if (process.env.B1_CAPTURE === '1') await page.screenshot({ path: 'build/b1-' + name + '.png' })
+  }
+  try {
+    await page.goto('https://' + host)
+    await button('填入待办清单示例').click()
+    await capture('home')
+    await button('发送').click()
+    await card(1).waitFor()
+    await page.locator('.listing').waitFor()
+    assert.equal(posts, 1)
+    assert.equal(await page.locator('.branch button').count(), 5)
+    await button('显示已完成的任务数量').click()
+    await button('发送').click()
+    await card(2).waitFor()
+    await button('变更 1').click()
+    await page.locator('.plus').filter({ hasText: '已完成' }).waitFor()
+    await capture('desk')
+    await page.getByLabel('继续对话').fill('改成蓝色主题')
+    await card(1).click()
+    await button('回到最新').waitFor()
+    assert.equal(await button('发送').isDisabled(), true)
+    assert.equal(await page.getByLabel('继续对话').inputValue(), '改成蓝色主题')
+    await button('回到最新').click()
+    await button('发送').click()
+    await card(3).waitFor()
+    await page.reload()
+    await card(3).waitFor()
+    assert.equal(posts, 3)
+    await page.getByText('我的项目').click()
+    await page.locator('.recent a').click()
+    await card(2).waitFor()
+    for (const width of [1024, 768, 390, 320]) {
+      await page.setViewportSize({ width, height: 820 })
+      assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth))
+      if (width === 390) {
+        await page.reload()
+        await card(3).waitFor()
+        await page.evaluate(
+          () =>
+            new Promise<void>((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+            ),
+        )
+        await capture('mobile')
+        assert.ok(await button('发送').isVisible())
+        assert.ok(
+          await card(3).evaluate(
+            (el) =>
+              el.getBoundingClientRect().bottom <=
+              el.closest('.log')!.getBoundingClientRect().bottom + 1,
+          ),
+        )
+      }
+    }
+    await card(2).click()
+    await button('回到最新').waitFor()
+    await page.getByLabel('切换文件').selectOption('server/api.ts')
+    await page.getByText('export', { exact: true }).first().waitFor()
+    await capture('source')
+    await button('对话').click()
+    assert.equal(await button('发送').isDisabled(), true)
+    assert.deepEqual(errors, [])
+    assert.equal(posts, 3)
+  } catch (e) {
+    console.log(errors, (await page.locator('body').innerText()).slice(0, 680))
+    await capture('error')
+    throw e
+  }
+})

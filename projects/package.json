@@ -1,0 +1,17 @@
+{
+  "name": "atom-project-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc -p tsconfig.json",
+    "test": "node --import tsx --test --test-timeout=60000 tests/*.test.ts"
+  },
+  "dependencies": {
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1",
+    "@electric-sql/pglite": "0.6.4"
+  }
+}
