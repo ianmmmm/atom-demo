@@ -32,6 +32,7 @@ export function Preview({
   id: string
   csrf: string
 }) {
+  const [compact, setCompact] = useState(false)
   const mount = useRef<HTMLDivElement>(null)
   const [attempt, retry] = useState(0)
   const [error, fail] = useState('')
@@ -166,7 +167,7 @@ export function Preview({
         frame.onload = null
         if (!closed) frame.contentWindow?.postMessage('init', '*', [channel.port2])
       }
-      frame.srcdoc = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="connect-src 'none'; worker-src 'none'; form-action 'none'"><style nonce="${nonce}">${bundle.style}</style><div id="root"></div>${preventNavigation}<script nonce="${nonce}" src="data:text/javascript;base64,${bundle.client}"></script></html>`
+      frame.srcdoc = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="connect-src 'none'; worker-src 'none'; form-action 'none'"><style nonce="${nonce}">${bundle.style}</style><div id="root"></div>${preventNavigation}<script nonce="${nonce}" src="data:text/javascript;base64,${bundle.client}"></script></html>`
       mount.current?.append(frame)
     }
     void start().catch((e) => stop(problem(e)))
@@ -224,7 +225,12 @@ export function Preview({
           </dialog>
         </section>
       )}
-      <div className="trial" ref={mount} hidden={!!error} aria-busy={saving}></div>
+      <div
+        className={compact ? 'trial compact' : 'trial'}
+        ref={mount}
+        hidden={!!error}
+        aria-busy={saving}
+      ></div>
       {error && (
         <div className="empty" role="alert">
           {error}
@@ -232,6 +238,16 @@ export function Preview({
       )}
       <footer className="trial-status">
         <div role="status">{error ? '预览已停止' : status}</div>
+        {controls && !error && (
+          <button
+            type="button"
+            className="link preview-width"
+            aria-pressed={compact}
+            onClick={() => setCompact((prev) => !prev)}
+          >
+            {compact ? '自适应宽度' : '窄屏预览 · 390 px'}
+          </button>
+        )}
         <button className="link" disabled={saving} onClick={() => retry((n) => n + 1)}>
           重新打开
         </button>

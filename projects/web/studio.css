@@ -883,3 +883,22 @@ footer .icon {
   gap: 12px;
   margin-top: 22px;
 }
+.trial-status .preview-width {
+  margin-left: auto;
+  margin-right: 10px;
+}
+@media (min-width: 761px) {
+  .trial.compact {
+    justify-content: center;
+    background: var(--fill);
+  }
+  .trial.compact iframe {
+    max-width: 390px;
+    box-shadow: 0 0 0 1px var(--line);
+  }
+}
+@media (max-width: 760px) {
+  .trial-status .preview-width {
+    display: none;
+  }
+}
