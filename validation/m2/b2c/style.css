@@ -185,3 +185,7 @@ p {
     padding: 0 5px;
   }
 }
+
+iframe[aria-busy='true'] {
+  pointer-events: none;
+}

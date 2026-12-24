@@ -1,6 +1,7 @@
 const get = (id) => document.getElementById(id)
 const nonce = document.currentScript.nonce
-const frame = document.querySelector('iframe')
+const template = document.querySelector('iframe')
+template.remove()
 const state = get('state')
 const storageKey = 'b2c.sample'
 const samples = ['todo1', 'todo2', 'book1', 'book2']
@@ -36,6 +37,7 @@ const messages = {
   INVALID: '请输入 1 到 100 个字符',
   TIMEOUT: '运行超时，请重新打开',
   RUNTIME: '后端进程异常，请重新打开',
+  RENDER: '页面未渲染，请重新打开',
 }
 function failed(e) {
   publish(
@@ -54,7 +56,8 @@ async function show(sample) {
   disconnect()
   get('placeholder').hidden = false
   get('placeholder').textContent = '正在加载应用…'
-  frame.hidden = true
+  const frame = template.cloneNode(false)
+  frame.hidden = false
   get('meta').textContent = ''
   publish('正在连接')
   for (const k of ['book', 'todo'])
@@ -69,7 +72,8 @@ async function show(sample) {
       /* optional */
     }
     const channel = new MessageChannel()
-    let closed = false
+    let closed = false,
+      calling = false
     const timer = setTimeout(() => {
       if (!closed) {
         failed(Error('TIMEOUT'))
@@ -81,22 +85,28 @@ async function show(sample) {
       clearTimeout(timer)
       channel.port1.close()
       frame.onload = null
+      frame.remove()
     }
     channel.port1.onmessage = async ({ data }) => {
       if (closed) return
-      clearTimeout(timer)
+      if (data.mounted) {
+        clearTimeout(timer)
+        return
+      }
       if (data.error) {
+        clearTimeout(timer)
         failed(Error('RENDER'))
         loading = false
         return
       }
       const { id, action } = data
       if (!Number.isSafeInteger(id)) return
-      if (frame.inert) {
+      if (calling) {
         channel.port1.postMessage({ id, error: true })
         return
       }
-      frame.inert = true
+      calling = true
+      frame.setAttribute('aria-busy', 'true')
       loading = true
       publish('Node.js 正在处理…')
       try {
@@ -121,14 +131,15 @@ async function show(sample) {
       } finally {
         if (!closed) {
           loading = false
-          frame.inert = false
+          calling = false
+          frame.removeAttribute('aria-busy')
         }
       }
     }
     frame.onload = () => {
+      frame.onload = null
       if (!closed) frame.contentWindow.postMessage('init', '*', [channel.port2])
     }
-    frame.inert = false
     const style = bundle.style.replace(/<\/style/gi, '')
     frame.srcdoc =
       '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="connect-src \'none\'; worker-src \'none\'; form-action \'none\'"><style nonce="' +
@@ -140,7 +151,7 @@ async function show(sample) {
       '" src="data:text/javascript;base64,' +
       bundle.client +
       '"></script></html>'
-    frame.hidden = false
+    get('placeholder').after(frame)
     get('placeholder').hidden = true
   } catch (e) {
     loading = false

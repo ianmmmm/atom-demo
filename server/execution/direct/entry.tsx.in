@@ -1,26 +1,37 @@
-import {createRoot} from 'react-dom/client'
+import { createRoot } from 'react-dom/client'
 import App from './client/App.tsx'
 
 /** Only the enclosing page can bind the private channel. No access tokens reach this frame. */
-window.addEventListener('message',function attach(e){
-  if(e.source!==parent||e.data!=='init'||!e.ports[0])return
-  window.removeEventListener('message',attach)
-  const port=e.ports[0]
-  type Call=Parameters<typeof App>[0]['call']
-  type Result=Awaited<ReturnType<Call>>
-  const pending=new Map<number,{done:(value:Result)=>void;fail:()=>void}>()
-  let sequence=0
-  const call:Call=(action:Parameters<Call>[0])=>new Promise<Result>((done,fail)=>{
-    const id=++sequence
-    pending.set(id,{done,fail:()=>fail(new Error('API'))})
-    port.postMessage({id,action})
-  })
-  port.onmessage=({data})=>{
-    const current=pending.get(data.id)
-    if(!current)return
+window.addEventListener('message', function attach(e) {
+  if (e.source !== parent || e.data !== 'init' || !e.ports[0]) return
+  window.removeEventListener('message', attach)
+  const port = e.ports[0]
+  type Call = Parameters<typeof App>[0]['call']
+  type Result = Awaited<ReturnType<Call>>
+  const pending = new Map<number, { done: (value: Result) => void; fail: () => void }>()
+  let sequence = 0
+  const call: Call = (action: Parameters<Call>[0]) =>
+    new Promise<Result>((done, fail) => {
+      const id = ++sequence
+      pending.set(id, { done, fail: () => fail(new Error('API')) })
+      port.postMessage({ id, action })
+    })
+  port.onmessage = ({ data }) => {
+    const current = pending.get(data.id)
+    if (!current) return
     pending.delete(data.id)
-    if(data.error)current.fail()
-    else current.done(data.value)
+    if (data.error) current.fail()
+    else {
+      current.done(data.value)
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const root = document.getElementById('root')
+          port.postMessage(root?.childElementCount ? { mounted: true } : { error: 'RENDER' })
+        }),
+      )
+    }
   }
-  createRoot(document.getElementById('root')!,{onUncaughtError:()=>port.postMessage({error:'RENDER'})}).render(<App call={call}/>)
+  createRoot(document.getElementById('root')!, {
+    onUncaughtError: () => port.postMessage({ error: 'RENDER' }),
+  }).render(<App call={call} />)
 })
