@@ -1,5 +1,5 @@
 import { fork } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+
 import { fullStack, assertProfile, type Profile } from './profiles.ts'
 import type { Candidate } from '../execution/candidate.ts'
 import { digest, ensure, Fault, fields, identifier, sensitive } from './guard.ts'
@@ -76,6 +76,7 @@ function merge(base: Candidate | undefined, changes: unknown) {
 
 /** Validate in a disposable parser with a hard deadline. Only trusted parser code runs. */
 async function validate(
+  scope: string,
   profile: Profile,
   files: Candidate['files'],
   signal?: AbortSignal,
@@ -130,7 +131,7 @@ async function validate(
   Object.freeze(result.candidate)
   for (const item of result.diagnostics) Object.freeze(item)
   Object.freeze(result.diagnostics)
-  return Object.freeze({ ...result, ref: randomUUID() })
+  return Object.freeze({ ...result, ref: digest(scope + ':' + result.candidate.inputHash) })
 }
 
 /** One run's private editing state. Persistent IDs and authorization belong to the project service. */
@@ -158,7 +159,7 @@ export class ProjectDraft {
     ensure(!signal?.aborted, 'CANCELLED')
     if (!base) return new ProjectDraft(runId, profile)
     const expected = base.inputHash
-    const restored = await validate(profile, base.files, signal)
+    const restored = await validate(runId + ':base', profile, base.files, signal)
     ensure(!signal?.aborted, 'CANCELLED')
     ensure(
       restored.candidate.inputHash === expected && !restored.diagnostics.length,
@@ -195,7 +196,7 @@ export class ProjectDraft {
     const changed = changes.length > 0
     if (changed) {
       ensure(this.count < 2, 'WRITE_LIMIT')
-      const next = await validate(this.profile, files, signal)
+      const next = await validate(this.runId + ':' + this.count, this.profile, files, signal)
       ensure(!signal?.aborted, 'CANCELLED')
       ensure(this.current === previous, 'STALE_REF', 409)
       this.count++

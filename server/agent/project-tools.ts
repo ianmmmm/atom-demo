@@ -11,6 +11,8 @@ import type { End } from './tools.ts'
 export type ProjectBase = { profile: Profile; candidate: Candidate; materials: readonly Material[] }
 type BuildResult = { ok: true } | { ok: false; diagnostic: string }
 export type ProjectOptions = {
+  resumeId?: string
+  browserOnly?: boolean
   collections?: boolean
   base?: ProjectBase
   build?: (candidate: Candidate, signal: AbortSignal) => Promise<BuildResult>
@@ -159,6 +161,7 @@ function fragment(source: string, startLine: unknown, endLine: unknown): Args {
 /** One project mode per trusted Run. All reads and edits are scoped to that run's snapshots. */
 export class ProjectTools {
   readonly protocol
+  private readonly browserOnly: boolean
   private readonly collections: boolean
   private readonly build?: ProjectOptions['build']
   private evidence?: BuildResult & { ref: string }
@@ -188,25 +191,43 @@ export class ProjectTools {
         materials: requirementSnapshot(options.base.materials),
       }
     }
+    this.browserOnly = !!options.browserOnly
     this.collections = !!options.collections
     this.build = options.build
     this.protocol = {
-      instructions: this.build
-        ? instructions + '\n' + (this.collections ? collectionInstructions : buildInstructions)
-        : instructions,
+      instructions: this.browserOnly
+        ? instructions +
+          '\n本工作台仅运行纯前端原生 JS 或 React + TypeScript，不支持 Node、持久化、网络或浏览器存储。必须满足 allowedProfiles。游戏和工具优先使用 React，状态保存在内存中。使用本地 CSS 文件并显式导入，不依赖外链。修改时可先 read_project(tree) 获取小工程源码。check_project 同时执行浏览器打包，buildPassed 为真才可交付。'
+        : this.build
+          ? instructions + '\n' + (this.collections ? collectionInstructions : buildInstructions)
+          : instructions,
       definitions,
       parseToolCall,
       materials: this.base?.materials,
     }
     this.canClarify = !input.clarification
-    this.allowed = stackOptions(input, this.base?.profile).filter(
-      (p) => !this.build || p === fullStack,
+    this.allowed = stackOptions(input, this.base?.profile).filter((p) =>
+      this.browserOnly ? p !== fullStack : !this.build || p === fullStack,
     )
   }
 
+  private unsupported(): End {
+    if (!this.browserOnly) return stackAnswer(this.canClarify, this.base?.profile)
+    return {
+      reason: 'answered',
+      answer: {
+        outcome: 'unsupported',
+        reason: 'stack',
+        source: 'platform',
+        message:
+          '自动生成仅支持纯前端原生 JavaScript 或 React + TypeScript，暂不支持迁移技术栈或运行后台服务。',
+        canDemo: false,
+      },
+    }
+  }
   /** Revalidate the frozen base once before sending any model request. */
   async initialize(signal: AbortSignal): Promise<End | undefined> {
-    if (!this.allowed.length) return stackAnswer(this.canClarify, this.base?.profile)
+    if (!this.allowed.length) return this.unsupported()
     if (this.base)
       this.draft = await ProjectDraft.open(
         this.runId,
@@ -287,11 +308,13 @@ export class ProjectTools {
       }
       ensure(typeof ref === 'string', 'STALE_REF')
       const snapshot = this.draft!.read(ref)
-      const include = this.collections && Buffer.byteLength(JSON.stringify(snapshot.files)) <= 20000
+      const include =
+        (this.collections || this.browserOnly) &&
+        Buffer.byteLength(JSON.stringify(snapshot.files)) <= 20000
       return result({
         ref,
         files: include ? snapshot.files : tree(snapshot),
-        ...(this.collections ? { sourcesIncluded: include } : {}),
+        ...(this.collections || this.browserOnly ? { sourcesIncluded: include } : {}),
       })
     }
     ensure(typeof ref === 'string' && typeof path === 'string', 'INVALID_ARGUMENTS')
@@ -322,7 +345,10 @@ export class ProjectTools {
     if (ok && this.build && this.draft!.writes) {
       this.evidence ??= { ...(await this.build(this.draft!.read(ref), signal)), ref }
       ensure(this.evidence.ref === ref, 'STALE_REF')
-      return result({ ...this.evidence, checked: ['static', 'remote_build_and_node_contract'] })
+      return result({
+        ...this.evidence,
+        checked: ['static', this.browserOnly ? 'browser_build' : 'remote_build_and_node_contract'],
+      })
     }
     return result({
       ref,
@@ -347,7 +373,7 @@ export class ProjectTools {
     }
     ensure(typeof message === 'string', 'FINISH')
     if (outcome === 'unsupported' && reason === 'stack')
-      return { kind: 'end', end: stackAnswer(this.canClarify, this.base?.profile) }
+      return { kind: 'end', end: this.unsupported() }
     ensure(
       (outcome === 'clarify' && this.canClarify && reason === 'missing_behavior') ||
         (outcome === 'unsupported' && reason === 'scope'),

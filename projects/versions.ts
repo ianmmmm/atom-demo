@@ -6,6 +6,7 @@ import {
   mergeRows,
   type Contract,
 } from '../server/execution/collection.ts'
+import { frontendAsset } from './frontend.ts'
 import { Dynamic } from './dynamic.ts'
 import { randomUUID } from 'node:crypto'
 import { digest, ensure, fields, record, Fault } from '../server/agent/guard.ts'
@@ -31,7 +32,7 @@ type View = {
   owner: string
   project: string
   draft: string
-  sample: Sample | 'collection'
+  sample: Sample | 'collection' | 'browser'
   state: State
   rows: Row[]
   revision: number
@@ -89,8 +90,14 @@ export function remoteRunner(host?: string, token?: string): Runner {
   }
 }
 
-const family = (sample: Sample | 'collection') =>
-  sample === 'collection' ? 'collection' : sample.startsWith('book') ? 'book' : 'todo'
+const family = (sample: Sample | 'collection' | 'browser') =>
+  sample === 'browser'
+    ? 'browser'
+    : sample === 'collection'
+      ? 'collection'
+      : sample.startsWith('book')
+        ? 'book'
+        : 'todo'
 const live = (s: State) => s.head > 0 && s.version === s.head
 const stale = (ok: unknown) => ensure(ok, 'STALE_PREVIEW', 409)
 
@@ -99,7 +106,7 @@ async function state(
   c: Sql,
   project: string,
   draft: Draft,
-  sample: Sample | 'collection',
+  sample: Sample | 'collection' | 'browser',
   release: string,
 ): Promise<State> {
   const row = (
@@ -229,9 +236,14 @@ async function promote(
     target: snapshot,
     restored: s.version || null,
     snapshot: card,
-    message: s.version
-      ? '已从 V' + s.version + ' 恢复为 V' + number + '，保留最新数据。'
-      : '已采用为 V' + number + '，试用改动未合并。',
+    message:
+      s.family === 'browser'
+        ? s.version
+          ? '已从 V' + s.version + ' 恢复为 V' + number + '，后续版本已保留。'
+          : '已采用为 V' + number + '。'
+        : s.version
+          ? '已从 V' + s.version + ' 恢复为 V' + number + '，保留最新数据。'
+          : '已采用为 V' + number + '，试用改动未合并。',
   }
   await c.query(
     `WITH next AS (UPDATE b1.projects SET seq=seq+1,updated=clock_timestamp() WHERE id=$1 RETURNING seq)
@@ -247,7 +259,7 @@ export class Versions {
   private views = new Map<string, View>()
   constructor(
     private store: ProjectStore,
-    private runner: Runner | Dynamic,
+    private runner: Runner | Dynamic | 'browser',
   ) {}
   private locked<T>(owner: string, project: string, work: (c: Sql) => Promise<T>) {
     return this.store.transaction(owner, async (c) => {
@@ -257,21 +269,32 @@ export class Versions {
   }
   async request(owner: string, project: string, draft: Draft, input: unknown) {
     const backend = this.runner
+    const browser =
+      backend === 'browser'
+        ? await this.locked(owner, project, (c) =>
+            frontendAsset(c, project, draft.profile, draft.candidate),
+          )
+        : undefined
     const dynamic =
       backend instanceof Dynamic
         ? await this.locked(owner, project, (c) => backend.resolve(c, project, draft.candidate))
         : undefined
     const spec = dynamic?.spec
-    const sample = spec ? 'collection' : dynamic ? 'todo1' : reviewed(draft)
-    const release = dynamic?.release ?? (sample !== 'collection' ? approved[sample][0] : undefined)
+    const sample = browser ? 'browser' : spec ? 'collection' : dynamic ? 'todo1' : reviewed(draft)
+    const release =
+      browser?.release ??
+      dynamic?.release ??
+      (sample !== 'browser' && sample !== 'collection' ? approved[sample][0] : undefined)
     ensure(release, 'BAD_RELEASE')
     const now = Date.now()
     for (const [key, v] of this.views) if (v.until <= now && !v.busy) this.views.delete(key)
     ensure(record(input))
     if (!Object.keys(input).length) {
-      const asset = dynamic
-        ? await dynamic.runner.open(sample)
-        : await (backend as Runner).open(sample as Sample)
+      const asset =
+        browser ??
+        (dynamic
+          ? await dynamic.runner.open(spec ? 'collection' : 'todo1')
+          : await (backend as Runner).open(sample as Sample))
       const s = await this.locked(owner, project, (c) => state(c, project, draft, sample, release))
       ensure(this.views.size < 512, 'CAPACITY', 429)
       const binding = randomUUID()
@@ -284,7 +307,7 @@ export class Versions {
         rows: spec ? projectRows(spec, s.records) : s.records,
         revision: s.revision,
         until: Date.now() + 1800000,
-        ready: false,
+        ready: !!browser,
         busy: false,
       })
       return {
@@ -304,7 +327,12 @@ export class Versions {
     uuid(binding)
     uuid(operation)
     const raw = promotion ? { type: 'list' } : input.action
-    const action = spec ? command(spec, raw) : parseAction(sample as Sample, raw)
+    ensure(!browser || promotion, 'DENIED', 403)
+    const action = browser
+      ? { type: 'list' as const }
+      : spec
+        ? command(spec, raw)
+        : parseAction(sample as Sample, raw)
     if (promotion) ensure(input.promote === 'restore' || input.promote === 'adopt')
     const fp = digest(JSON.stringify([owner, draft.id, binding, revision, input.promote, action]))
     const mutation = action.type !== 'list'
@@ -339,12 +367,16 @@ export class Versions {
     view.busy = true
     try {
       const rows = promotion ? (spec ? projectRows(spec, s.records) : s.records) : view.rows
-      const output = dynamic
-        ? await dynamic.runner.execute(sample, rows, action)
-        : await (backend as Runner).execute(sample as Sample, rows, action as Action)
-      const next = spec
-        ? validate(spec, rows, action, output)
-        : verify(sample as Sample, rows, action as Action, output)
+      const output = browser
+        ? { rows, value: undefined }
+        : dynamic
+          ? await dynamic.runner.execute(spec ? 'collection' : 'todo1', rows, action)
+          : await (backend as Runner).execute(sample as Sample, rows, action as Action)
+      const next = browser
+        ? rows
+        : spec
+          ? validate(spec, rows, action, output)
+          : verify(sample as Sample, rows, action as Action, output)
       const canonical = spec && live(s) && mutation ? mergeRows(s.records, next) : next
       const answer = await this.locked(owner, project, async (c) => {
         if (promotion || mutation) {

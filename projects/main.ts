@@ -1,3 +1,5 @@
+import { Background } from './background.ts'
+import { hostedAgent } from '../server/cloud.ts'
 import { readFileSync } from 'node:fs'
 import { Dynamic, connect } from './dynamic.ts'
 import { Versions, remoteRunner } from './versions.ts'
@@ -20,7 +22,10 @@ async function start(): Promise<void> {
     env.PROJECT_DATABASE_URL && host && Number.isInteger(port) && port > 0 && port < 65536,
     'CONFIG',
   )
-  const preview = env.B2_PREVIEW === 'reviewed'
+  const auto = env.B34_BACKGROUND === 'enabled'
+  if (auto)
+    ensure(!env.B3_DYNAMIC && !env.B1_GENERATION && env.B1_BOOTSTRAP === 'existing', 'CONFIG')
+  const preview = auto || env.B2_PREVIEW === 'reviewed'
   const collections = env.B3_COLLECTIONS === 'enabled'
   if (collections) ensure(env.B3_DYNAMIC === 'enabled', 'CONFIG')
   const dynamic =
@@ -34,8 +39,11 @@ async function start(): Promise<void> {
   if (dynamic)
     ensure(env.B3_VERSIONS === 'enabled' && !env.B1_GENERATION && !env.CD_API_KEY, 'CONFIG')
   if (preview)
-    ensure((dynamic || env.B1_GENERATION === 'sample') && env.B1_BOOTSTRAP === 'existing', 'CONFIG')
-  const versions = env.B3_VERSIONS === 'enabled'
+    ensure(
+      (auto || dynamic || env.B1_GENERATION === 'sample') && env.B1_BOOTSTRAP === 'existing',
+      'CONFIG',
+    )
+  const versions = auto || env.B3_VERSIONS === 'enabled'
   if (versions) ensure(preview, 'CONFIG')
   const config = dynamic?.config ?? (await projectGeneration(env))
   const pool = new Pool({
@@ -54,7 +62,13 @@ async function start(): Promise<void> {
       await pool.query(
         readFileSync(
           new URL(
-            collections ? './collections.sql' : dynamic ? './artifacts.sql' : './versions.sql',
+            auto
+              ? './background.sql'
+              : collections
+                ? './collections.sql'
+                : dynamic
+                  ? './artifacts.sql'
+                  : './versions.sql',
             import.meta.url,
           ),
           'utf8',
@@ -63,24 +77,41 @@ async function start(): Promise<void> {
     const store = new ProjectStore(
       postgres(
         pool,
-        collections
-          ? 'collections'
-          : versions
-            ? 'versions'
-            : restricted || env.B1_BOOTSTRAP === 'existing',
+        auto
+          ? 'background'
+          : collections
+            ? 'collections'
+            : versions
+              ? 'versions'
+              : restricted || env.B1_BOOTSTRAP === 'existing',
       ),
+      auto,
     )
+    let background: Background | undefined
+    if (auto) {
+      let provider
+      try {
+        provider = hostedAgent(env)
+      } catch {
+        console.warn('Invalid background model settings. Generation disabled.')
+      }
+      background = new Background(store, provider, env.B34_BROWSER?.trim())
+    }
     const app = createProjectApi(
       host,
-      new ProjectService(store, config, dynamic),
+      new ProjectService(store, config, dynamic, background),
       versions
-        ? new Versions(store, dynamic ?? remoteRunner(env.RUNNER_HOST, env.RUNNER_TOKEN))
+        ? new Versions(
+            store,
+            auto ? 'browser' : (dynamic ?? remoteRunner(env.RUNNER_HOST, env.RUNNER_TOKEN)),
+          )
         : preview
           ? new Preview()
           : undefined,
     )
     mountSite(app, preview)
     await app.listen({ host: '0.0.0.0', port })
+    background?.start()
     const shutdown = async () => {
       await app.close()
       await pool.end()

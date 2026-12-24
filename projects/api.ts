@@ -1,3 +1,4 @@
+import { browserId } from './background.ts'
 import { Versions } from './versions.ts'
 import { randomUUID } from 'node:crypto'
 import type { Preview } from './preview.ts'
@@ -16,7 +17,9 @@ export function createProjectApi(
   preview?: Preview | Versions,
 ) {
   ensure(
-    !preview || service.mode === 'sample' || (service.dynamic && preview instanceof Versions),
+    !preview ||
+      service.mode === 'sample' ||
+      ((service.dynamic || service.background) && preview instanceof Versions),
     'CONFIG',
   )
   ensure(/^(?:[a-z0-9-]+\.)+[a-z]{2,63}$/.test(host), 'CONFIG')
@@ -101,7 +104,8 @@ export function createProjectApi(
       ...(preview ? { preview: true } : {}),
       ...(preview instanceof Versions ? { versions: true } : {}),
       csrf: csrf(token),
-      generation: service.enabled,
+      generation: service.background?.allowed(digest(token)) ?? service.enabled,
+      ...(service.background ? { browserId: browserId(digest(token)) } : {}),
       sample: service.mode === 'sample',
       ...(service.dynamic
         ? { dynamic: true, ...(service.dynamic.collections ? { collections: true } : {}) }

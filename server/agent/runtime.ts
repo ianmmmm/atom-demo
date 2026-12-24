@@ -45,6 +45,7 @@ export type Engine = {
   context?: Options
   interactive?: boolean
   debug?: boolean
+  checkpoint?: (body: string, id: string, usage: Usage, call: Call) => Promise<void>
 }
 export const policy = 'local-v1'
 const diagnostics = [
@@ -75,7 +76,7 @@ const corrections = new Map([
 
 /** Serial event loop. Only a validated tool result can resume the next model decision. */
 export class Run {
-  readonly id = randomUUID()
+  readonly id: string
   readonly started: number
   readonly maxTurns: number
   private input?: Input
@@ -119,6 +120,7 @@ export class Run {
     private readonly engine: Engine,
     project?: ProjectOptions,
   ) {
+    this.id = project?.resumeId ?? randomUUID()
     this.input = project ? structuredClone(input) : input
     if (engine.debug) this.trace = []
     if (project) this.project = new ProjectTools(this.id, this.input, project)
@@ -325,7 +327,13 @@ export class Run {
         queueMicrotask(() => void this.start())
         return
       }
-      const { call, items } = decoded
+      const { call } = decoded
+      const items = this.engine.checkpoint ? [call] : decoded.items
+      if (this.engine.checkpoint) {
+        project?.protocol.parseToolCall(call, state.finishOnly)
+        await this.engine.checkpoint(body, id, usage, call)
+        if (!this.active()) return
+      }
       this.seen.add(call.call_id)
       if (!this.active()) return
       this.enter('executing')

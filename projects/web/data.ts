@@ -3,10 +3,18 @@ export type Project = {
   revision: number
   latest: string | null
   seq: number
+  state?: string
   title?: string
   updated?: string
 }
-export type Receipt = { projectId: string; requestId: string; runId: string; state: string }
+export type Receipt = {
+  phase?: string
+  turn?: number
+  projectId: string
+  requestId: string
+  runId: string
+  state: string
+}
 export type Delta = { path: string; kind: 'added' | 'modified' | 'deleted' }
 export type Card = {
   id: string
@@ -34,6 +42,7 @@ export type Entry = {
     version?: number
     target?: string
     restored?: number
+    browserOnly?: boolean
     built?: boolean
     turns?: number
     origin?: 'sample' | 'cloud' | 'platform'
@@ -45,6 +54,7 @@ export type Entry = {
 export type History = { project: Project; active: Receipt | null; events: Entry[]; cursor: number }
 export type Session = {
   csrf: string
+  browserId?: string
   generation: boolean
   sample: boolean
   dynamic?: boolean
@@ -53,6 +63,7 @@ export type Session = {
   versions?: boolean
 }
 const messages: Record<string, string> = {
+  NOT_PAIRED: '当前浏览器尚未授权，请回首页查看授权标识。',
   PREVIEW_BUSY: '预览服务忙或记录已达上限，请稍后重新打开。',
   PREVIEW_DOWN: '暂时无法连接预览服务，草稿仍可查看。',
   BAD_RELEASE: '构建产物与草稿不匹配，已停止加载。',

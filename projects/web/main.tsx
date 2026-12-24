@@ -43,7 +43,7 @@ const outcomes: Record<string, string> = {
   failed: '执行失败',
   stopped: '任务已停止',
   cancelled: '已取消',
-  interrupted: '执行中断',
+  interrupted: '执行中断，未自动重试。已发出的模型请求可能计费。',
 }
 const origins = { sample: '样本回放', cloud: '云端模型', platform: '平台检查' }
 const failures: Record<string, string> = {
@@ -97,9 +97,11 @@ function Message({
         {p.version
           ? p.message
           : card
-            ? p.built
-              ? '已通过云端构建和 Node.js 接口验证，草稿可试用。'
-              : '已保存草稿，静态检查通过。'
+            ? p.browserOnly
+              ? '前端构建通过，草稿已保存。请在预览中验证交互。'
+              : p.built
+                ? '已通过云端构建和 Node.js 接口验证，草稿可试用。'
+                : '已保存草稿，静态检查通过。'
             : (p.message ?? outcomes[p.state!] ?? '任务结束')}
         {p.state === 'failed' && <small> · {failures[p.reason!] ?? p.reason} 未保存新草稿。</small>}
       </p>
@@ -159,6 +161,10 @@ function Message({
 }
 
 function welcome(session: Session) {
+  if (session.browserId)
+    return session.generation
+      ? '描述一个纯前端应用，提交后可以离开。回来时查看进度或直接试用。'
+      : '当前浏览器尚未开通自动生成。配置完成后请刷新。'
   if (session.collections)
     return '创建一个单集合应用，字段和操作由模型设计。提交后需操作员接入模型并审核源码。请使用测试数据。'
   if (session.dynamic)
@@ -269,10 +275,11 @@ function Workspace({ session, id }: { session: Session; id: string }) {
       window.removeEventListener('focus', focus)
     }
   }, [id, refresh, recover])
+  const pendingHome = !id && list.some((p) => p.state === 'running')
   useEffect(() => {
-    if (!id) return
+    if (!id && !pendingHome) return
     let stopped = false
-    const delay = active && !waiting ? 1300 : 9000
+    const delay = pendingHome || (active && !waiting) ? 1300 : 9000
     async function poll() {
       if (!document.hidden) await refresh()
       if (!stopped) timer = setTimeout(poll, delay)
@@ -282,7 +289,7 @@ function Workspace({ session, id }: { session: Session; id: string }) {
       stopped = true
       clearTimeout(timer)
     }
-  }, [id, active?.runId, waiting, refresh])
+  }, [id, active?.runId, waiting, refresh, pendingHome])
   useEffect(() => {
     if (log.current && !code) log.current.scrollTop = log.current.scrollHeight
   }, [events.length, code])
@@ -359,30 +366,34 @@ function Workspace({ session, id }: { session: Session; id: string }) {
       for (const c of card.changes) modified.set(c.path, !modified.get(c.path))
   }
   const counted = modified.get('client/App.tsx')
-  const suggestions = session.collections
-    ? [
-        latest
-          ? '保留商品和全部原有功能，为商品新增可编辑的货架位置字段，默认值为空字符串，每行都可修改并保存。'
-          : '使用 React + TypeScript + Node.js 开发小型库存台账，可以录入商品名称和初始数量，每行都有入库加一和出库减一，库存不能为负。显示库存总量。请用简洁的浅色界面。',
-      ]
-    : session.dynamic
+  const suggestions = session.browserId
+    ? latest
+      ? []
+      : ['做一个 React 专注计时器，支持开始、暂停、重置和自定义时长。']
+    : session.collections
       ? [
           latest
-            ? '保留现有添加、勾选和未完成筛选。在进度条旁显示完成百分比，增加「已完成」筛选，保留现有数据和样式。'
-            : '使用 React + TypeScript + Node.js 做一个周末心愿清单，支持添加心愿、勾选完成和筛选未完成。用简洁的暖色卡片和余量统计。',
+            ? '保留商品和全部原有功能，为商品新增可编辑的货架位置字段，默认值为空字符串，每行都可修改并保存。'
+            : '使用 React + TypeScript + Node.js 开发小型库存台账，可以录入商品名称和初始数量，每行都有入库加一和出库减一，库存不能为负。显示库存总量。请用简洁的浅色界面。',
         ]
-      : session.preview
-        ? latest
-          ? [title === createBook ? bookRevisions[counted ? 1 : 0] : revisions[counted ? 2 : 0]]
-          : [createTodo, createBook]
-        : sample
+      : session.dynamic
+        ? [
+            latest
+              ? '保留现有添加、勾选和未完成筛选。在进度条旁显示完成百分比，增加「已完成」筛选，保留现有数据和样式。'
+              : '使用 React + TypeScript + Node.js 做一个周末心愿清单，支持添加心愿、勾选完成和筛选未完成。用简洁的暖色卡片和余量统计。',
+          ]
+        : session.preview
           ? latest
-            ? [
-                revisions[modified.get('client/App.tsx') ? 2 : 0]!,
-                revisions[modified.get('client/app.css') ? 3 : 1]!,
-              ]
-            : [createTodo]
-          : []
+            ? [title === createBook ? bookRevisions[counted ? 1 : 0] : revisions[counted ? 2 : 0]]
+            : [createTodo, createBook]
+          : sample
+            ? latest
+              ? [
+                  revisions[modified.get('client/App.tsx') ? 2 : 0]!,
+                  revisions[modified.get('client/app.css') ? 3 : 1]!,
+                ]
+              : [createTodo]
+            : []
   const disabled = !session.generation || posting || loading || !!offline || !!unknown
   const composer = (
     <div className="compose">
@@ -501,15 +512,23 @@ function Workspace({ session, id }: { session: Session; id: string }) {
             <h1>{sample ? '体验一次应用迭代' : '想做一个什么应用？'}</h1>
             <p>{welcome(session)}</p>
             {session.generation && composer}
+            {session.browserId && !session.generation && (
+              <p>
+                本浏览器授权标识{' '}
+                <code style={{ overflowWrap: 'anywhere' }}>{session.browserId}</code>
+              </p>
+            )}
             <p className="hint">
               {session.dynamic
                 ? '对话和源码存于云端，操作员可审核本次任务。'
                 : '对话与源码保存在云端，仅当前浏览器可访问。'}
-              {session.preview
-                ? session.versions
-                  ? '采用后正式数据保存到云端，试用改动不会带入。'
-                  : '仅限预审样本，试用数据临时保存。'
-                : '草稿暂不支持运行。'}
+              {session.browserId
+                ? '支持 React 和原生 JavaScript，预览内状态仅保留到页面关闭或刷新。'
+                : session.preview
+                  ? session.versions
+                    ? '采用后正式数据保存到云端，试用改动不会带入。'
+                    : '仅限预审样本，试用数据临时保存。'
+                  : '草稿暂不支持运行。'}
             </p>
             {!session.generation && offline && <p role="alert">{offline}</p>}
             {!!list.length && (
@@ -519,7 +538,17 @@ function Workspace({ session, id }: { session: Session; id: string }) {
                   <a key={p.id} href={'#' + p.id}>
                     <Icon name="code" />
                     <strong>{p.title}</strong>
-                    <small>{p.revision ? '草稿 ' + p.revision : '暂无草稿'}</small>
+                    <small>
+                      {p.state === 'running'
+                        ? '后台生成中'
+                        : p.state && outcomes[p.state]
+                          ? p.state === 'interrupted'
+                            ? '执行中断'
+                            : outcomes[p.state]
+                          : p.revision
+                            ? '草稿 ' + p.revision
+                            : '暂无草稿'}
+                    </small>
                     <time>{date(p.updated!)}</time>
                   </a>
                 ))}
@@ -576,7 +605,24 @@ function Workspace({ session, id }: { session: Session; id: string }) {
                 {active && !waiting && (
                   <div role="status" className="working">
                     <Logo />
-                    {session.dynamic ? (
+                    {session.browserId ? (
+                      <span>
+                        {active.turn ? '第 ' + active.turn + ' 轮 · ' : ''}
+                        {
+                          (
+                            {
+                              model: '正在请求模型',
+                              build: '正在构建预览',
+                              recover: '正在恢复任务',
+                              queued: '等待后台执行',
+                              ...tools,
+                            } as Record<string, string>
+                          )[active.phase ?? 'queued']
+                        }
+                        <br />
+                        可以离开，稍后从最近项目查看结果。
+                      </span>
+                    ) : session.dynamic ? (
                       <span style={{ overflowWrap: 'anywhere' }}>
                         任务进行中，需操作员接入并审核
                         <br />
@@ -627,9 +673,11 @@ function Workspace({ session, id }: { session: Session; id: string }) {
                   <Icon name="code" />
                   <strong>{active && !waiting ? '正在准备草稿' : '暂无草稿'}</strong>
                   <p>
-                    {session.dynamic
-                      ? '审核、构建和接口验证通过后可试用。'
-                      : '静态检查通过后，这里会显示工程文件。'}
+                    {session.browserId
+                      ? '构建完成后会自动显示预览。'
+                      : session.dynamic
+                        ? '审核、构建和接口验证通过后可试用。'
+                        : '静态检查通过后，这里会显示工程文件。'}
                   </p>
                 </div>
               )}

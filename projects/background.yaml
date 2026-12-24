@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: atom-b34-studio
+    runtime: docker
+    branch: b3-background
+    dockerfilePath: ./projects/Dockerfile
+    dockerContext: .
+    region: oregon
+    plan: free
+    autoDeployTrigger: "off"
+    healthCheckPath: /healthz
+    envVars:
+      - key: B34_BACKGROUND
+        value: enabled
+      - key: PROJECT_DATABASE_URL
+        fromDatabase:
+          name: atom-a0p-data
+          property: connectionString
+      - key: B1_BOOTSTRAP
+        value: existing

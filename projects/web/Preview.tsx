@@ -8,6 +8,7 @@ export type VersionControls = {
   changed: () => Promise<void>
 }
 type Load = {
+  browserOnly?: boolean
   reactForms?: boolean
   mode?: 'current' | 'trial' | 'history'
   version?: number
@@ -52,7 +53,9 @@ export function Preview({
     if (!ready || !controls || saving || controls.disabled) return
     confirm(false)
     save(true)
-    report(restore ? '正在验证历史版本…' : '正在验证正式数据…')
+    report(
+      ready.browserOnly ? '正在保存版本…' : restore ? '正在验证历史版本…' : '正在验证正式数据…',
+    )
     try {
       await api(
         path,
@@ -114,16 +117,18 @@ export function Preview({
           if (!busy) {
             enable({ ...bundle })
             report(
-              (bundle.mode === 'current'
-                ? '云端数据 · 修订 '
-                : bundle.mode
-                  ? '试用副本 · 修订 '
-                  : '已连接 · 数据修订 ') + bundle.revision,
+              bundle.browserOnly
+                ? '隔离预览 · 点击应用后可使用键盘'
+                : (bundle.mode === 'current'
+                    ? '云端数据 · 修订 '
+                    : bundle.mode
+                      ? '试用副本 · 修订 '
+                      : '已连接 · 数据修订 ') + bundle.revision,
             )
           }
           return
         }
-        if (!Number.isSafeInteger(data.id)) return
+        if (bundle.browserOnly || !Number.isSafeInteger(data.id)) return
         if (busy) return port.postMessage({ id: data.id, error: true })
         busy = true
         if (data.action.type !== 'list') save(true)
@@ -159,15 +164,34 @@ export function Preview({
         return stop('预览资源无效。')
       frame.sandbox.add('allow-scripts')
       // Native form validation and React onSubmit require form events. CSP still forbids all form destinations.
-      if (bundle.reactForms) frame.sandbox.add('allow-forms')
-      const preventNavigation = bundle.reactForms
-        ? `<script nonce="${nonce}">window.addEventListener('submit',event=>event.preventDefault())</script>`
+      if (bundle.reactForms || bundle.browserOnly) frame.sandbox.add('allow-forms')
+      const preventNavigation =
+        bundle.reactForms || bundle.browserOnly
+          ? `<script nonce="${nonce}">window.addEventListener('submit',event=>event.preventDefault())</script>`
+          : ''
+      const monitor = bundle.browserOnly
+        ? `<script nonce="${nonce}">
+      (()=>{
+        let port, failed=false;
+        const error=()=>{failed=true;port?.postMessage({error:true})};
+        addEventListener('error',error,true);
+        addEventListener('unhandledrejection',error);
+        addEventListener('message',event=>{
+          if(event.source!==parent||event.data!=='init'||port)return;
+          port=event.ports[0];
+          const ready=()=>{if(failed)return error();if(document.getElementById('root')?.childNodes.length)port.postMessage({mounted:true});else setTimeout(ready,100)};
+          ready()
+        })
+      })()</script>`
         : ''
+      const csp = bundle.browserOnly
+        ? `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'; connect-src 'none'; worker-src 'none'; frame-src 'none'`
+        : "connect-src 'none'; worker-src 'none'; form-action 'none'"
       frame.onload = () => {
         frame.onload = null
         if (!closed) frame.contentWindow?.postMessage('init', '*', [channel.port2])
       }
-      frame.srcdoc = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="connect-src 'none'; worker-src 'none'; form-action 'none'"><style nonce="${nonce}">${bundle.style}</style><div id="root"></div>${preventNavigation}<script nonce="${nonce}" src="data:text/javascript;base64,${bundle.client}"></script></html>`
+      frame.srcdoc = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${csp}"><style nonce="${nonce}">${bundle.style}</style><div id="root"></div>${preventNavigation}${monitor}<script nonce="${nonce}" src="data:text/javascript;base64,${bundle.client}"></script></html>`
       mount.current?.append(frame)
     }
     void start().catch((e) => stop(problem(e)))
@@ -188,13 +212,15 @@ export function Preview({
                     : '工作台预览'}
             </strong>
             <small>
-              {formal
-                ? '操作自动保存到云端'
-                : ready
-                  ? '仅操作副本，离开预览后丢弃试用改动。'
-                  : error
-                    ? '请重新打开或查看源码。'
-                    : '请等待数据加载完成。'}
+              {ready?.browserOnly
+                ? '仅保存代码，刷新后应用内状态重置。'
+                : formal
+                  ? '操作自动保存到云端'
+                  : ready
+                    ? '仅操作副本，离开预览后丢弃试用改动。'
+                    : error
+                      ? '请重新打开或查看源码。'
+                      : '请等待数据加载完成。'}
             </small>
           </div>
           {!error && (restore || ready?.canAdopt) && (
@@ -213,9 +239,15 @@ export function Preview({
                 ? '将新增 V' +
                   (controls.head + 1) +
                   '，保留此后的全部版本。后续修改将基于恢复后的代码。'
-                : '采用后，正式使用中的改动会自动保存到云端。'}
+                : ready?.browserOnly
+                  ? '将当前草稿保存为正式代码版本。'
+                  : '采用后，正式使用中的改动会自动保存到云端。'}
             </p>
-            <p>保留最新正式数据，当前试用改动不会带入。</p>
+            <p>
+              {ready?.browserOnly
+                ? '应用将重新加载，当前预览中的操作不会带入。'
+                : '保留最新正式数据，当前试用改动不会带入。'}
+            </p>
             <div>
               <button onClick={() => confirm(false)}>取消</button>
               <button disabled={saving || controls.disabled} onClick={() => void commit()}>

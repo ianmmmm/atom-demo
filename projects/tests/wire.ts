@@ -10,28 +10,34 @@ import { projectGeneration } from '../generation.ts'
 import { ProjectService } from '../service.ts'
 
 /** Use the application role and a new ephemeral database. Never read deployment variables. */
-export async function database(versions: boolean | 'collections' = false) {
+export async function database(versions: boolean | 'collections' | 'background' = false) {
   const db = new PGlite()
   for (const name of [
     'schema',
     'access',
     ...(versions ? ['versions'] : []),
+    ...(versions === 'background' ? ['background'] : []),
     ...(versions === 'collections' ? ['collections'] : []),
   ])
     await db.exec(await readFile(new URL('../' + name + '.sql', import.meta.url), 'utf8'))
-  const store = new ProjectStore({
-    transaction: (work) =>
-      db.transaction(async (tx) => {
-        await tx.query(versions ? 'SET LOCAL ROLE atom_b3_app' : 'SET LOCAL ROLE atom_b1_app')
-        if (versions)
-          await tx.query(
-            versions === 'collections'
-              ? 'SET LOCAL search_path TO pg_catalog, b33, pg_temp'
-              : 'SET LOCAL search_path TO pg_catalog, b3, pg_temp',
-          )
-        return work(tx)
-      }),
-  })
+  const store = new ProjectStore(
+    {
+      transaction: (work) =>
+        db.transaction(async (tx) => {
+          await tx.query(versions ? 'SET LOCAL ROLE atom_b3_app' : 'SET LOCAL ROLE atom_b1_app')
+          if (versions)
+            await tx.query(
+              versions === 'background'
+                ? 'SET LOCAL search_path TO pg_catalog,b34,pg_temp'
+                : versions === 'collections'
+                  ? 'SET LOCAL search_path TO pg_catalog, b33, pg_temp'
+                  : 'SET LOCAL search_path TO pg_catalog, b3, pg_temp',
+            )
+          return work(tx)
+        }),
+    },
+    versions === 'background',
+  )
   return { db, store }
 }
 

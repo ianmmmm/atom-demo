@@ -1,5 +1,11 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
+import { Versions } from './versions.ts'
+import { Background, browserId } from './background.ts'
+import { digest } from '../server/agent/guard.ts'
+import { hostedAgent } from '../server/cloud.ts'
+import { response } from '../tests/agent-fixture.ts'
+import { create, fakeEnv } from './tests/wire.ts'
 import { chromium } from 'playwright-core'
 import {
   database,
@@ -45,8 +51,12 @@ test('B1-04 • diff reconstructs both file revisions including line endings and
 /** Inject the real API and production assets into a fresh HTTPS context, without a listening port. */
 async function workbench(t: TestContext, service: ProjectService, drop = false) {
   const host = 'atom.test'
-  const api = createProjectApi(host, service)
-  mountSite(api)
+  const api = createProjectApi(
+    host,
+    service,
+    service.background ? new Versions(service.store, 'browser') : undefined,
+  )
+  mountSite(api, !!service.background)
   t.after(async () => api.close())
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
   t.after(async () => browser.close())
@@ -209,5 +219,72 @@ test('B1-05 • offline HTTP fixture: clarify, save, fail safely, manually retry
     .waitFor()
   assert.equal(posts(), 4)
   assert.equal(requests.length, 9)
+  assert.deepEqual(errors, [])
+})
+
+test('B3-04 • leave while a synthetic model is pending, reopen React preview and adopt without regeneration', async (t) => {
+  const { db, store } = await database('background')
+  t.after(async () => db.close())
+  const token = await store.session()
+  const steps = create('react-ts-v1', [
+    {
+      path: 'client/App.tsx',
+      source:
+        "import {useState} from 'react'; export default function App(){const [n,set]=useState(0);return <button onClick={()=>set(n+1)}>Count {n}</button>}",
+    },
+  ])
+  let calls = 0
+  let release!: () => void
+  const gate = new Promise<void>((r) => {
+    release = r
+  })
+  const config = hostedAgent(fakeEnv, async (_url, options) => {
+    await gate
+    const state = JSON.parse(JSON.parse(String(options?.body)).input[0].content)
+    const reply = steps[calls++]!(state)
+    assert(!(reply instanceof Response))
+    return Response.json(response(reply[0], reply[1], calls))
+  })
+  const background = new Background(store, config, browserId(digest(token)))
+  const { page, button, errors, host, posts } = await workbench(
+    t,
+    new ProjectService(store, undefined, undefined, background),
+  )
+  const url = 'https://' + host
+  await page.goto(url)
+  await page.getByText(/本浏览器授权标识/).waitFor()
+  assert.equal(await button('发送').count(), 0)
+  await page
+    .context()
+    .addCookies([
+      {
+        name: '__Host-atom-b1',
+        value: token,
+        url,
+        httpOnly: true,
+        secure: true,
+        sameSite: 'Strict',
+      },
+    ])
+  await page.reload()
+  await page.getByLabel('应用需求').fill('使用 React 做一个计数器')
+  await button('发送').click()
+  await page.getByText(/正在请求模型/).waitFor()
+  await page.getByText('我的项目').click()
+  await page.getByText('后台生成中').waitFor()
+  await page.reload()
+  await page.getByText('后台生成中').waitFor()
+  release()
+  await page.getByText('草稿 1').click()
+  const frame = page.frameLocator('iframe')
+  await frame.getByText('Count 0').click()
+  await frame.getByText('Count 1').waitFor()
+  await button('采用为 V1').click()
+  await button('确认采用').click()
+  await page.getByText('V1 · 正式使用').waitFor()
+  await page.reload()
+  await frame.getByText('Count 0').waitFor()
+  assert.equal(posts(), 1)
+  assert.equal(calls, 4)
   assert.deepEqual(errors, [])
 })

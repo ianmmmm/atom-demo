@@ -1,3 +1,4 @@
+import type { Background } from './background.ts'
 import type { Dynamic } from './dynamic.ts'
 import { Run } from '../server/agent/runtime.ts'
 import { Budget } from '../server/agent/budget.ts'
@@ -15,10 +16,12 @@ export class ProjectService {
     readonly store: ProjectStore,
     private readonly config?: AgentConfig,
     readonly dynamic?: Dynamic,
+    readonly background?: Background,
   ) {
     if (config) this.budget = new Budget(config.limits)
   }
   get mode() {
+    if (this.background) return 'background'
     return this.dynamic
       ? 'dynamic'
       : !this.config
@@ -35,6 +38,7 @@ export class ProjectService {
 
   /** Only the winner of the registration transaction gets a new Run to dispatch. */
   async submit(owner: string, body: unknown) {
+    if (this.background) return this.background.submit(owner, body)
     let reserved = false
     try {
       const { receipt, run } = await this.store.accept(
@@ -125,11 +129,13 @@ export class ProjectService {
   async cancel(owner: string, id: string) {
     const receipt = await this.store.stop(owner, id)
     if (receipt.state === 'cancelled') this.live.get(id)?.run.cancel()
+    if (receipt.state === 'cancelled') this.background?.cancel(id)
     return receipt
   }
   /** Stop accepting work and settle all local runs without dispatching retries. */
   async close() {
     this.closed = true
+    await this.background?.close()
     const pending = [...this.live.values()]
     for (const item of pending) item.run.cancel()
     await Promise.all(pending.map((item) => item.done))
