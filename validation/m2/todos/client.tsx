@@ -37,6 +37,13 @@ function App({ port }: { port: MessagePort }) {
   const done = items.filter((t) => t.done).length
   const send = (action: Action) => port.postMessage({ action })
   const locked = busy || retry
+  /** Send an explicit operation without enabling form submission in the sandbox. */
+  const addTask = (): void => {
+    if (!title.trim() || locked || submitted.current) return
+    submitted.current = true
+    select('全部')
+    send({ kind: 'add', title })
+  }
   const shown = items.filter(
     (t) => filter === '全部' || (filter === '已完成' ? t.done : !t.done),
   )
@@ -75,16 +82,7 @@ function App({ port }: { port: MessagePort }) {
           )}
         </aside>
       )}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (title.trim() && !locked) {
-            submitted.current = true
-            select('全部')
-            send({ kind: 'add', title })
-          }
-        }}
-      >
+      <div className="composer" role="group" aria-label="新增待办">
         <input
           placeholder="添加一件想做的事"
           maxLength={100}
@@ -92,11 +90,20 @@ function App({ port }: { port: MessagePort }) {
           value={title}
           disabled={locked}
           onChange={(e) => input(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.repeat)
+              addTask()
+          }}
         />
-        <button className="primary" disabled={!title.trim() || locked}>
+        <button
+          type="button"
+          onClick={addTask}
+          className="primary"
+          disabled={!title.trim() || locked}
+        >
           ＋ 添加
         </button>
-      </form>
+      </div>
       {mode !== 'history' && (
         <div className="filters">
           {['全部', '未完成', '已完成'].map((f) => (

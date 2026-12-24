@@ -122,7 +122,7 @@ small,
 .heading,
 li,
 label,
-form {
+.composer {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -152,24 +152,24 @@ progress::-webkit-progress-bar {
 progress::-webkit-progress-value {
   background: #247d60;
 }
-form {
+.composer {
   background: white;
   border: 1px solid #dbe2d9;
   padding: 9px;
   border-radius: 15px;
   box-shadow: 0 4px 16px #213e3208;
 }
-form:focus-within {
+.composer:focus-within {
   border-color: #528470;
 }
-form input {
+.composer input {
   border: 0;
   padding: 7px;
   flex: 1;
   min-width: 0;
   background: none;
 }
-form input:focus-visible {
+.composer input:focus-visible {
   outline: 0;
 }
 .primary,
