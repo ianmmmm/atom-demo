@@ -10,30 +10,24 @@ export interface Database {
   transaction<T>(work: (sql: Sql) => Promise<T>): Promise<T>
 }
 
+const schemas = { versions: 'b3', collections: 'b33', background: 'b34', unified: 'b35' } as const
+export type Schema = keyof typeof schemas
+/** Select a fixed schema, keeping temporary objects out of the trusted namespace. */
+export function searchPath(schema: Schema): string {
+  return 'SET LOCAL search_path TO pg_catalog,' + schemas[schema] + ',pg_temp'
+}
+
 /** Pin every transaction to one pooled connection and discard it if rollback fails. */
-export function postgres(
-  pool: Pool,
-  restricted: boolean | 'versions' | 'collections' | 'background' = false,
-): Database {
+export function postgres(pool: Pool, restricted: boolean | Schema = false): Database {
   return {
     async transaction(work) {
       const client = await pool.connect()
       let discard = false
       try {
         await client.query('BEGIN')
-        if (
-          restricted === 'background' ||
-          restricted === 'versions' ||
-          restricted === 'collections'
-        ) {
+        if (typeof restricted === 'string') {
           await client.query('SET LOCAL ROLE atom_b3_app')
-          await client.query(
-            restricted === 'background'
-              ? 'SET LOCAL search_path TO pg_catalog,b34,pg_temp'
-              : restricted === 'collections'
-                ? 'SET LOCAL search_path TO pg_catalog, b33, pg_temp'
-                : 'SET LOCAL search_path TO pg_catalog, b3, pg_temp',
-          )
+          await client.query(searchPath(restricted))
         } else if (restricted) await client.query('SET LOCAL ROLE atom_b1_app')
         await client.query("SET LOCAL statement_timeout='5s'")
         const result = await work(client)

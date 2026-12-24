@@ -1,4 +1,7 @@
+import type { Target } from '../submission.ts'
 export type Project = {
+  target?: Target
+  phase?: string
   id: string
   revision: number
   latest: string | null
@@ -8,6 +11,8 @@ export type Project = {
   updated?: string
 }
 export type Receipt = {
+  profile?: string | null
+  deadline?: string
   phase?: string
   turn?: number
   projectId: string
@@ -43,6 +48,7 @@ export type Entry = {
     target?: string
     restored?: number
     browserOnly?: boolean
+    managed?: boolean
     built?: boolean
     turns?: number
     origin?: 'sample' | 'cloud' | 'platform'
@@ -54,6 +60,7 @@ export type Entry = {
 export type History = { project: Project; active: Receipt | null; events: Entry[]; cursor: number }
 export type Session = {
   csrf: string
+  unified?: boolean
   browserId?: string
   generation: boolean
   sample: boolean
@@ -63,6 +70,7 @@ export type Session = {
   versions?: boolean
 }
 const messages: Record<string, string> = {
+  TARGET: '项目运行方式不匹配，请刷新后重试。',
   NOT_PAIRED: '当前浏览器尚未授权，请回首页查看授权标识。',
   PREVIEW_BUSY: '预览服务忙或记录已达上限，请稍后重新打开。',
   PREVIEW_DOWN: '暂时无法连接预览服务，草稿仍可查看。',

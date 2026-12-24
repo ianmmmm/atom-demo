@@ -23,3 +23,4 @@ projects/browser.test.ts
 !server/execution/direct/execute.ts
 !server/execution/direct/child.ts
 !server/execution/direct/artifact.ts
+!server/execution/direct/entry.tsx.in

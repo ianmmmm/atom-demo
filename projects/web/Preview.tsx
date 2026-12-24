@@ -9,6 +9,7 @@ export type VersionControls = {
 }
 type Load = {
   browserOnly?: boolean
+  managed?: boolean
   reactForms?: boolean
   mode?: 'current' | 'trial' | 'history'
   version?: number
@@ -42,6 +43,18 @@ export function Preview({
   const [saving, save] = useState(false)
   const [confirming, confirm] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
+  const writeDialog = useRef<HTMLDialogElement>(null)
+  const decision = useRef<((accepted: boolean) => void) | null>(null)
+  const [change, setChange] = useState<string>()
+  function decide(accepted: boolean) {
+    decision.current?.(accepted)
+    decision.current = null
+    writeDialog.current?.close()
+    setChange(undefined)
+  }
+  useEffect(() => {
+    if (change) writeDialog.current?.showModal()
+  }, [change])
   const path = 'projects/' + project + '/snapshots/' + id + '/preview'
   const restore = ready?.mode === 'history'
   const formal = ready?.mode === 'current'
@@ -81,12 +94,16 @@ export function Preview({
       busy = false
     enable(undefined)
     confirm(false)
+    setChange(undefined)
     const frame = document.createElement('iframe')
     const channel = new MessageChannel()
     const port = channel.port1
     let timer: ReturnType<typeof setTimeout>
     const close = () => {
       closed = true
+      decision.current?.(false)
+      decision.current = null
+      writeDialog.current?.close()
       clearTimeout(timer)
       port.close()
       channel.port2.close()
@@ -111,6 +128,7 @@ export function Preview({
       timer = setTimeout(() => stop('预览未能显示，请重新打开。'), 75000)
       port.onmessage = async ({ data }) => {
         if (closed) return
+        if (!data || typeof data !== 'object') return stop('应用消息无效。')
         if (data.error) return stop('应用渲染失败，请查看源码。')
         if (data.mounted) {
           clearTimeout(timer)
@@ -130,8 +148,31 @@ export function Preview({
         }
         if (bundle.browserOnly || !Number.isSafeInteger(data.id)) return
         if (busy) return port.postMessage({ id: data.id, error: true })
+        if (!data.action || typeof data.action.type !== 'string') return stop('应用请求无效。')
         busy = true
         if (data.action.type !== 'list') save(true)
+        if (bundle.managed && bundle.mode === 'current' && data.action.type !== 'list') {
+          // This dialog is owned by the trusted host. No frame message can confirm a mutation.
+          let summary: string
+          try {
+            summary = JSON.stringify(data.action, null, 2)
+            if (summary.length > 4096) return stop('应用请求过长。')
+          } catch {
+            return stop('应用请求无效。')
+          }
+          const accepted = await new Promise<boolean>((resolve) => {
+            decision.current = resolve
+            setChange(summary)
+          })
+          if (closed) return
+          if (!accepted) {
+            busy = false
+            save(false)
+            report('已取消，正式数据未改动。')
+            port.postMessage({ id: data.id, error: true })
+            return
+          }
+        }
         report(
           bundle.mode === 'current' && data.action.type !== 'list'
             ? '正在保存到云端…'
@@ -184,9 +225,10 @@ export function Preview({
         })
       })()</script>`
         : ''
-      const csp = bundle.browserOnly
-        ? `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'; connect-src 'none'; worker-src 'none'; frame-src 'none'`
-        : "connect-src 'none'; worker-src 'none'; form-action 'none'"
+      const csp =
+        bundle.browserOnly || bundle.managed
+          ? `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'; connect-src 'none'; worker-src 'none'; frame-src 'none'`
+          : "connect-src 'none'; worker-src 'none'; form-action 'none'"
       frame.onload = () => {
         frame.onload = null
         if (!closed) frame.contentWindow?.postMessage('init', '*', [channel.port2])
@@ -215,7 +257,9 @@ export function Preview({
               {ready?.browserOnly
                 ? '仅保存代码，刷新后应用内状态重置。'
                 : formal
-                  ? '操作自动保存到云端'
+                  ? ready?.managed
+                    ? '确认后写入云端'
+                    : '操作自动保存到云端'
                   : ready
                     ? '仅操作副本，离开预览后丢弃试用改动。'
                     : error
@@ -228,6 +272,15 @@ export function Preview({
               {restore ? '恢复到此版本' : '采用为 V' + (controls.head + 1)}
             </button>
           )}
+          <dialog ref={writeDialog} onCancel={() => decide(false)} aria-labelledby="write-title">
+            <h3 id="write-title">允许应用修改正式数据吗？</h3>
+            <p>请核对本次操作。若并非你发起，请取消。</p>
+            <pre className="write-payload">{change}</pre>
+            <div>
+              <button onClick={() => decide(false)}>取消写入</button>
+              <button onClick={() => decide(true)}>确认写入</button>
+            </div>
+          </dialog>
           <dialog ref={dialog} onCancel={() => confirm(false)} aria-labelledby="version-title">
             <h3 id="version-title">
               {restore
@@ -241,7 +294,9 @@ export function Preview({
                   '，保留此后的全部版本。后续修改将基于恢复后的代码。'
                 : ready?.browserOnly
                   ? '将当前草稿保存为正式代码版本。'
-                  : '采用后，正式使用中的改动会自动保存到云端。'}
+                  : ready?.managed
+                    ? '采用后，修改正式数据时需要你确认。'
+                    : '采用后，正式使用中的改动会自动保存到云端。'}
             </p>
             <p>
               {ready?.browserOnly

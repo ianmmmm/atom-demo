@@ -234,6 +234,19 @@ test('B1 • directive guard distinguishes languages, frameworks, exclusions and
     ['请用 Node.js 实现后端', [fullStack]],
     ['use Python', []],
     ['不要用 Vue', profileIds],
+    ['只用纯前端，使用 React', [react]],
+    ['做一个纯前端待办', [js, react]],
+    ['不要后端，不需要服务器', [js, react]],
+    ['不需要 Node.js 后端', [js, react]],
+    ['不需要用 Node.js，必须使用 React', [react]],
+    ['使用 React，禁止采用后端', [react]],
+    ['Use React, do not use Node.js', [react]],
+    ['Use TypeScript without backend', [react]],
+    ['使用 React，需要 Node.js', [fullStack]],
+    ['每条记录必须保存在云端', [fullStack]],
+    ['使用原生 JS，数据必须保存到云端', []],
+    ['写一篇关于后端的文章', profileIds],
+    ['做个库存系统', profileIds],
   ] as const)
     assert.deepEqual(stackOptions({ goal }), allowed, goal)
 })

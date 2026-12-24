@@ -10,6 +10,7 @@ import {
   type Contract,
   type Command,
 } from '../server/execution/collection.ts'
+import { managed, managedApi, verifyManaged, executeManaged } from './managed.ts'
 import type { Runner } from './versions.ts'
 import type { Sql } from './db.ts'
 
@@ -62,14 +63,18 @@ export class Dynamic {
   ) {
     ensure(/^[a-f0-9]{64}$/.test(operatorDigest), 'CONFIG')
   }
-  /** A job is single-delivery. Losing a reply never triggers another provider call. */
-  exchange(header: string | undefined, body: unknown) {
+  /** Only the operator credential may retrieve or decide a review. */
+  authenticate(header: string | undefined) {
     ensure(
       header?.startsWith('Bearer ') &&
         timingSafeEqual(Buffer.from(digest(header.slice(7))), Buffer.from(this.operatorDigest)),
       'DENIED',
       403,
     )
+  }
+  /** A job is single-delivery. Losing a reply never triggers another provider call. */
+  exchange(header: string | undefined, body: unknown) {
+    this.authenticate(header)
     ensure(record(body) && typeof body.run === 'string', 'REQUEST')
     const current = this.pending.get(body.run)
     if (body.id !== undefined) {
@@ -118,6 +123,7 @@ export class Dynamic {
     signal: AbortSignal,
     base?: Candidate,
     registry: unknown = {},
+    authorize?: () => Promise<string | { ok: false; diagnostic: string }>,
   ) {
     this.bundles.delete(run)
     if (this.collections) {
@@ -130,7 +136,10 @@ export class Dynamic {
         return { ok: false as const, diagnostic: 'SCHEMA_' + e.code }
       }
     }
-    const approvedHash = await this.wait(run, { kind: 'review', source }, signal)
+    const approvedHash = authorize
+      ? await authorize()
+      : await this.wait(run, { kind: 'review', source }, signal)
+    if (typeof approvedHash !== 'string') return approvedHash
     ensure(!signal.aborted && approvedHash === source.inputHash, 'NOT_APPROVED')
     const result = await this.send('/build', { files: source.files, approvedHash }, signal)
     if (typeof result.diagnostic === 'string') {
@@ -168,6 +177,7 @@ export class Dynamic {
     runner: Runner<Command, import('../validation/m2/b2c/policy.ts').Sample | 'collection'>
     release: string
     spec?: Contract
+    managed?: boolean
   }> {
     const inputHash = candidate(source.files).inputHash
     ensure(inputHash === source.inputHash, 'BAD_RELEASE')
@@ -182,15 +192,26 @@ export class Dynamic {
     ensure(!/<\/style/i.test(bundle.css), 'STYLE')
     const { release } = bundle
     const spec = this.collections ? contract(source) : undefined
+    const fixed = bundle.api === managedApi
+    ensure(fixed === managed(source), 'BAD_RELEASE')
+    if (fixed) {
+      ensure(
+        spec && source.files.filter((f) => f.path.startsWith('server/')).length === 1,
+        'BAD_RELEASE',
+      )
+      verifyManaged(spec)
+    }
     return {
       release,
       spec,
+      managed: fixed,
       runner: {
         open: async () => ({
           client: Buffer.from(bundle.js).toString('base64'),
           style: bundle.css,
         }),
         execute: async (_, rows, action) => {
+          if (fixed && spec) return executeManaged(spec, rows, action)
           const result = await this.send(
             '/execute',
             { bundle, inputHash, release, rows, action, ...(spec ? { spec } : {}) },

@@ -873,6 +873,16 @@ footer .icon {
   font-size: 18px;
   margin: 0 0 12px;
 }
+.write-payload {
+  margin: 14px 0;
+  padding: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 38vh;
+  overflow: auto;
+  background: var(--fill);
+  font-size: 13px;
+}
 .modebar dialog p {
   margin-top: 8px;
   color: var(--soft);
@@ -901,4 +911,53 @@ footer .icon {
   .trial-status .preview-width {
     display: none;
   }
+}
+
+.targets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 22px auto 0;
+}
+.targets button {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  text-align: left;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  background: var(--canvas);
+}
+.targets button[aria-pressed='true'] {
+  color: var(--blue);
+  background: var(--tint);
+  border-color: var(--blue);
+}
+.targets span {
+  font-size: 12px;
+  font-weight: 400;
+}
+@media (max-width: 580px) {
+  .targets {
+    gap: 6px;
+  }
+  .targets button {
+    padding: 10px 4px;
+    align-items: center;
+  }
+  .targets span {
+    display: none;
+  }
+}
+.home .targets + .compose {
+  margin-top: 12px;
+}
+.target-tag {
+  color: var(--blue);
+  font-size: 12px;
+  margin-right: 8px;
+}
+.pending-review {
+  overflow-wrap: anywhere;
+  user-select: text;
 }

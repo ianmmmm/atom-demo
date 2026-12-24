@@ -1,5 +1,6 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
+import { auth, unifiedFixture } from './tests/unified-fixture.ts'
 import { Versions } from './versions.ts'
 import { Background, browserId } from './background.ts'
 import { digest } from '../server/agent/guard.ts'
@@ -54,7 +55,9 @@ async function workbench(t: TestContext, service: ProjectService, drop = false) 
   const api = createProjectApi(
     host,
     service,
-    service.background ? new Versions(service.store, 'browser') : undefined,
+    service.background
+      ? new Versions(service.store, service.background.reviewer ?? 'browser')
+      : undefined,
   )
   mountSite(api, !!service.background)
   t.after(async () => api.close())
@@ -254,18 +257,16 @@ test('B3-04 • leave while a synthetic model is pending, reopen React preview a
   await page.goto(url)
   await page.getByText(/本浏览器授权标识/).waitFor()
   assert.equal(await button('发送').count(), 0)
-  await page
-    .context()
-    .addCookies([
-      {
-        name: '__Host-atom-b1',
-        value: token,
-        url,
-        httpOnly: true,
-        secure: true,
-        sameSite: 'Strict',
-      },
-    ])
+  await page.context().addCookies([
+    {
+      name: '__Host-atom-b1',
+      value: token,
+      url,
+      httpOnly: true,
+      secure: true,
+      sameSite: 'Strict',
+    },
+  ])
   await page.reload()
   await page.getByLabel('应用需求').fill('使用 React 做一个计数器')
   await button('发送').click()
@@ -286,5 +287,171 @@ test('B3-04 • leave while a synthetic model is pending, reopen React preview a
   await frame.getByText('Count 0').waitFor()
   assert.equal(posts(), 1)
   assert.equal(calls, 4)
+  assert.deepEqual(errors, [])
+})
+
+test('B3-05-01 • a single workspace handles both runtimes, trial isolation, version recovery and reopen', async (t) => {
+  const { db, store, token, owner, calls, builds, worker, service } = await unifiedFixture()
+  const { page, button, errors, host, posts } = await workbench(t, service)
+  t.after(async () => db.close())
+  worker.start()
+  const url = 'https://' + host
+  await page.context().addCookies([
+    {
+      name: '__Host-atom-b1',
+      value: token,
+      url,
+      httpOnly: true,
+      secure: true,
+      sameSite: 'Strict',
+    },
+  ])
+  await page.goto(url)
+  await page.getByRole('button', { name: /^全栈/ }).click()
+  await page.getByLabel('应用需求').fill('做一个云端库存台账')
+  await button('发送').click()
+  const pending = page.getByText(/等待操作员审核源码/)
+  await pending.waitFor()
+  const project = page.url().split('#')[1]!
+  assert.equal(builds.length, 0)
+  await page.reload()
+  await pending.waitFor()
+  await page.getByText('我的项目').click()
+  await page.getByText('待审核').waitFor()
+  await page.getByRole('button', { name: /^纯前端/ }).click()
+  await page.getByLabel('应用需求').fill('做一个 React 展示页')
+  await button('发送').click()
+  const frame = page.frameLocator('iframe')
+  await frame.getByText('Browser fixture').waitFor()
+  assert.equal(builds.length, 0)
+  await page.getByText('我的项目').click()
+  await page.getByText('待审核').click()
+  await pending.waitFor()
+  async function approve() {
+    const run = (await store.timeline(owner, project, 0)).active!.runId
+    const task = await worker.review(auth, { run })
+    assert(task.source)
+    await worker.review(auth, { run, turn: task.turn, hash: task.source.inputHash, approved: true })
+  }
+  await approve()
+  await frame.getByText('Items 0').click()
+  await frame.getByText('Items 1').waitFor()
+  await button('采用为 V1').click()
+  await button('确认采用').click()
+  await page.getByText('V1 · 正式使用').waitFor()
+  await frame.getByText('Items 0').click()
+  await frame.getByText('Items 1').waitFor()
+  await page.reload()
+  await frame.getByText('Items 1').waitFor()
+  await page.getByLabel('继续对话').fill('调整排版，保留数据')
+  await button('发送').click()
+  await pending.waitFor()
+  await approve()
+  await button('采用为 V2').click()
+  await button('确认采用').click()
+  await page.getByText('V2 · 正式使用').waitFor()
+  await page.getByText('V1 · 历史版本').click()
+  await button('恢复到此版本').click()
+  await button('确认恢复').click()
+  await page.getByText('V3 · 正式使用').waitFor()
+  await page.reload()
+  await frame.getByText('Items 1').waitFor()
+  assert.equal(posts(), 3)
+  assert.equal(builds.length, 2)
+  assert.equal(calls.length, 11)
+  assert.deepEqual(errors, [])
+})
+
+test('B3-05-02 • automatic selection on mobile, preview JS, then reopen pending Node review', async (t) => {
+  const { db, service, worker, token, builds, requests } = await unifiedFixture()
+  const { page, button, host, errors } = await workbench(t, service)
+  t.after(async () => db.close())
+  worker.start()
+  const url = 'https://' + host
+  await page.context().addCookies([
+    {
+      name: '__Host-atom-b1',
+      value: token,
+      url,
+      httpOnly: true,
+      secure: true,
+      sameSite: 'Strict',
+    },
+  ])
+  await page.setViewportSize({ width: 375, height: 790 })
+  await page.goto(url)
+  const auto = page.getByRole('button', { name: /^智能选择/ })
+  assert.equal(await auto.getAttribute('aria-pressed'), 'true')
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await page.getByLabel('应用需求').fill('用原生 JS 做一个简单页面')
+  await button('发送').click()
+  await button('应用').click()
+  await page.frameLocator('iframe').getByText('JS fixture').waitFor()
+  assert.deepEqual(requests[0]!.allowed, ['static-js-v1'])
+  await page.getByText('我的项目').click()
+  assert.equal(await auto.getAttribute('aria-pressed'), 'true')
+  await page.getByLabel('应用需求').fill('做一本清单，数据必须保存在云端')
+  await button('发送').click()
+  const review = page.getByText(/等待操作员审核源码/)
+  await review.waitFor()
+  assert.deepEqual(requests[4]!.allowed, ['atom-react-node-v1'])
+  await page.reload()
+  await review.waitFor()
+  await page.getByRole('status').getByText('React + Node.js').waitFor()
+  assert.equal(builds.length, 0)
+  assert.deepEqual(errors, [])
+})
+
+test('B3-05-03 • managed data actions, cancellation, reopen, edit and restore use the real Node handler', async (t) => {
+  const { db, service, worker, token, builds, requests } = await unifiedFixture({
+    managed: 'direct',
+  })
+  const { page, button, host, errors } = await workbench(t, service)
+  t.after(async () => db.close())
+  worker.start()
+  const url = 'https://' + host
+  await page.context().addCookies([
+    {
+      name: '__Host-atom-b1',
+      value: token,
+      url,
+      httpOnly: true,
+      secure: true,
+      sameSite: 'Strict',
+    },
+  ])
+  await page.goto(url)
+  await page.getByLabel('应用需求').fill('做一个清单，数据需要保存在云端')
+  await button('发送').click()
+  const frame = page.frameLocator('iframe')
+  await frame.getByText('Items 0').click()
+  await frame.getByText('Items 1').waitFor()
+  await button('采用为 V1').click()
+  await button('确认采用').click()
+  await page.getByText('V1 · 正式使用').waitFor()
+  await frame.getByText('Items 0').click()
+  await page.getByRole('dialog').getByText(/Paper/).waitFor()
+  await button('取消写入').click()
+  await page.getByText('已取消，正式数据未改动。').waitFor()
+  await page.reload()
+  await frame.getByText('Items 0').click()
+  await button('确认写入').click()
+  await frame.getByText('Items 1').waitFor()
+  await page.reload()
+  await frame.getByText('Items 1').waitFor()
+  assert.equal(requests.length, 4)
+  await page.getByLabel('继续对话').fill('优化布局，保留原有功能')
+  await button('发送').click()
+  await button('采用为 V2').click()
+  await button('确认采用').click()
+  await page.getByText('V2 · 正式使用').waitFor()
+  await page.getByText('V1 · 历史版本').click()
+  await button('恢复到此版本').click()
+  await button('确认恢复').click()
+  await page.getByText('V3 · 正式使用').waitFor()
+  await page.reload()
+  await frame.getByText('Items 1').waitFor()
+  assert.equal(requests.length, 7)
+  assert.deepEqual(builds, [])
   assert.deepEqual(errors, [])
 })

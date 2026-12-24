@@ -1,3 +1,4 @@
+import { searchPath } from '../db.ts'
 import { books } from '../../validation/m2/b2c/books.ts'
 export { books }
 import { readFile } from 'node:fs/promises'
@@ -10,12 +11,15 @@ import { projectGeneration } from '../generation.ts'
 import { ProjectService } from '../service.ts'
 
 /** Use the application role and a new ephemeral database. Never read deployment variables. */
-export async function database(versions: boolean | 'collections' | 'background' = false) {
+export async function database(
+  versions: boolean | 'collections' | 'background' | 'unified' = false,
+) {
   const db = new PGlite()
   for (const name of [
     'schema',
     'access',
     ...(versions ? ['versions'] : []),
+    ...(versions === 'unified' ? ['unified'] : []),
     ...(versions === 'background' ? ['background'] : []),
     ...(versions === 'collections' ? ['collections'] : []),
   ])
@@ -25,18 +29,11 @@ export async function database(versions: boolean | 'collections' | 'background' 
       transaction: (work) =>
         db.transaction(async (tx) => {
           await tx.query(versions ? 'SET LOCAL ROLE atom_b3_app' : 'SET LOCAL ROLE atom_b1_app')
-          if (versions)
-            await tx.query(
-              versions === 'background'
-                ? 'SET LOCAL search_path TO pg_catalog,b34,pg_temp'
-                : versions === 'collections'
-                  ? 'SET LOCAL search_path TO pg_catalog, b33, pg_temp'
-                  : 'SET LOCAL search_path TO pg_catalog, b3, pg_temp',
-            )
+          if (versions) await tx.query(searchPath(versions === true ? 'versions' : versions))
           return work(tx)
         }),
     },
-    versions === 'background',
+    versions === 'unified' ? 'unified' : versions === 'background',
   )
   return { db, store }
 }

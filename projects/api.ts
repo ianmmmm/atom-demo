@@ -84,7 +84,11 @@ export function createProjectApi(
     limit(id, 240)
     return id
   }
-  if (service.dynamic)
+  if (service.background?.reviewer)
+    app.post('/api/operator', async (req) =>
+      service.background!.review(req.headers.authorization, req.body),
+    )
+  else if (service.dynamic)
     app.post('/api/operator', { bodyLimit: 1200000 }, async (req) =>
       service.dynamic!.exchange(req.headers.authorization, req.body),
     )
@@ -105,6 +109,7 @@ export function createProjectApi(
       ...(preview instanceof Versions ? { versions: true } : {}),
       csrf: csrf(token),
       generation: service.background?.allowed(digest(token)) ?? service.enabled,
+      ...(service.mode === 'unified' ? { unified: true } : {}),
       ...(service.background ? { browserId: browserId(digest(token)) } : {}),
       sample: service.mode === 'sample',
       ...(service.dynamic

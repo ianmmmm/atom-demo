@@ -17,6 +17,7 @@ type Outcome =
         | 'failed'
         | 'denied'
         | 'expired'
+        | 'suspended'
         | 'cancelled'
         | 'exhausted'
         | 'no_progress'
@@ -45,7 +46,13 @@ export type Engine = {
   context?: Options
   interactive?: boolean
   debug?: boolean
-  checkpoint?: (body: string, id: string, usage: Usage, call: Call) => Promise<void>
+  checkpoint?: (
+    body: string,
+    id: string,
+    usage: Usage,
+    call: Call | { issue: string },
+  ) => Promise<void>
+  replayIssue?: () => string | undefined
 }
 export const policy = 'local-v1'
 const diagnostics = [
@@ -136,6 +143,7 @@ export class Run {
   get retryable() {
     return (
       this.ended &&
+      this.outcome?.reason !== 'suspended' &&
       this.outcome?.reason !== 'draft_requested' &&
       this.outcome?.reason !== 'delivery_requested' &&
       this.outcome?.reason !== 'answered'
@@ -196,6 +204,7 @@ export class Run {
     this.resolveCompletion()
     if (
       this.engine.interactive &&
+      outcome.reason !== 'suspended' &&
       (this.corrected ||
         outcome.reason === 'failed' ||
         outcome.reason === 'denied' ||
@@ -224,6 +233,11 @@ export class Run {
         }),
       )
     }
+  }
+  /** Relinquish this in-memory execution after its queued review has committed. */
+  suspendForReview() {
+    ensure(this.engine.checkpoint && this.project && this.phase === 'executing', 'NOT_EXECUTING')
+    this.end({ reason: 'suspended' })
   }
   cancel() {
     if (this.active()) this.end({ reason: 'cancelled' })
@@ -311,6 +325,8 @@ export class Run {
       this.responses.add(id)
       let decoded: ReturnType<typeof decode>
       try {
+        const priorIssue = this.engine.replayIssue?.()
+        if (priorIssue) throw new Fault(priorIssue)
         decoded = decode(data, this.seen, project?.protocol)
       } catch (error) {
         if (!(error instanceof Fault) || !this.active()) throw error
@@ -321,6 +337,10 @@ export class Run {
           this.engine.interactive && !this.corrected && required !== null && left - 1 >= required
         this.log({ issue, correction: !!(instruction && allowed) })
         if (!instruction || !allowed) throw error
+        if (this.engine.checkpoint) {
+          await this.engine.checkpoint(body, id, usage, { issue })
+          if (!this.active()) return
+        }
         this.corrected = true
         this.correction = { issue, instruction }
         this.enter('ready')

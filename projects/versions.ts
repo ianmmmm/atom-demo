@@ -6,6 +6,7 @@ import {
   mergeRows,
   type Contract,
 } from '../server/execution/collection.ts'
+import { fullStack } from '../server/agent/profiles.ts'
 import { frontendAsset } from './frontend.ts'
 import { Dynamic } from './dynamic.ts'
 import { randomUUID } from 'node:crypto'
@@ -268,7 +269,9 @@ export class Versions {
     })
   }
   async request(owner: string, project: string, draft: Draft, input: unknown) {
-    const backend = this.runner
+    const backend = this.store.unified && draft.profile !== fullStack ? 'browser' : this.runner
+    if (this.store.unified)
+      ensure(backend === 'browser' || (backend instanceof Dynamic && backend.collections), 'CONFIG')
     const browser =
       backend === 'browser'
         ? await this.locked(owner, project, (c) =>
@@ -313,6 +316,7 @@ export class Versions {
       return {
         ...asset,
         ...(dynamic ? { reactForms: true } : {}),
+        ...(dynamic?.managed ? { managed: true } : {}),
         binding,
         revision: s.revision,
         head: s.head,

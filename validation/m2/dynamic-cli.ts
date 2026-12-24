@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { cloudTrial } from '../../server/cloud.ts'
 import { ensure, Fault, record, strictJSON } from '../../server/agent/guard.ts'
 import { envelope } from '../../server/agent/model.ts'
-import { candidate } from '../../server/execution/candidate.ts'
+import { review } from './review-source.ts'
 
 const collections = process.argv[4] === '--collections'
 const prefix = collections ? '.env.b33-' : '.env.b3-'
@@ -44,26 +44,6 @@ async function exchange(reply?: { id: string; answer: string }) {
   const data = strictJSON(await res.text())
   ensure(record(data), 'PROTOCOL')
   return data
-}
-
-/** Explicitly approve a complete, rehashed candidate. Escape terminal control characters. */
-async function review(raw: unknown) {
-  ensure(record(raw), 'SOURCE')
-  const source = candidate(raw.files)
-  ensure(source.inputHash === raw.inputHash, 'HASH')
-  for (const file of source.files) {
-    ensure(!/[\p{Cf}\x00-\x08\x0b-\x1f\x7f-\x9f]/u.test(file.source), 'CONTROL')
-    console.log('\n---', file.path, '---\n' + file.source)
-  }
-  const rl = createInterface({ input: process.stdin, output: process.stdout })
-  try {
-    const answer = await rl.question(
-      '审阅全部源码后输入摘要，其他输入拒绝构建 ' + source.inputHash + '\n',
-    )
-    return answer.trim() === source.inputHash ? source.inputHash : 'reject'
-  } finally {
-    rl.close()
-  }
 }
 
 /** Keep the claimed job in memory across transport failures. Every explicit retry consumes a reservation. */

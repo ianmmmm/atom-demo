@@ -16,7 +16,9 @@ export function uuid(value: unknown): asserts value is string {
 }
 
 type Action = { goal: string } | { replyTo: string; answer: string } | { retryOf: string }
+export type Target = 'auto' | 'browser' | 'fullstack'
 export type Submission = {
+  target?: Target
   projectId: string | null
   revision: number
   baseId: string | null
@@ -26,7 +28,7 @@ export type Submission = {
 }
 
 /** Reject browser-supplied history, role, execution results or model configuration. */
-export function parseSubmission(raw: unknown): Submission {
+export function parseSubmission(raw: unknown, unified = false): Submission {
   ensure(record(raw))
   const { projectId, revision, baseId, requestId } = raw
   const common = ['requestId', 'projectId', 'revision', 'baseId']
@@ -39,6 +41,15 @@ export function parseSubmission(raw: unknown): Submission {
   if (projectId !== null) uuid(projectId)
   if (baseId !== null) uuid(baseId)
   ensure((revision === 0) === (baseId === null) && (projectId !== null || revision === 0))
+  let target: Target | undefined
+  if (unified && projectId === null) {
+    ensure(
+      raw.target === 'auto' || raw.target === 'browser' || raw.target === 'fullstack',
+      'TARGET',
+    )
+    target = raw.target
+    common.push('target')
+  }
   let action: Action
   if ('replyTo' in raw) {
     fields(raw, [...common, 'replyTo', 'answer'])
@@ -58,6 +69,16 @@ export function parseSubmission(raw: unknown): Submission {
   const message = 'goal' in action ? action.goal : 'answer' in action ? action.answer : ''
   ensure(!message.includes('\0') && !requestId.includes('\0'))
   ensure(!sensitive(message) && !sensitive(requestId), 'CREDENTIAL')
-  const fingerprint = digest(JSON.stringify([projectId, revision, baseId, action]))
-  return { projectId, revision, baseId, requestId, action, fingerprint }
+  const fingerprint = digest(
+    JSON.stringify([projectId, revision, baseId, action, ...(target ? [target] : [])]),
+  )
+  return {
+    target,
+    projectId,
+    revision,
+    baseId,
+    requestId,
+    action,
+    fingerprint,
+  }
 }

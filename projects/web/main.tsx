@@ -15,6 +15,7 @@ import {
   type Entry,
   type Project,
 } from './data.ts'
+import type { Target } from '../submission.ts'
 import { Reader } from './Reader.tsx'
 import './studio.css'
 
@@ -32,6 +33,11 @@ const tools: Record<string, string> = {
   check_project: '静态检查',
   finish: '结束任务',
 }
+const modes = {
+  auto: ['智能选择', 'Agent 按需求选择'],
+  browser: ['纯前端', 'React 或原生 JS'],
+  fullstack: ['全栈', 'React + Node.js'],
+} as const
 const profiles: Record<string, string> = {
   'static-js-v1': 'JavaScript',
   'react-ts-v1': 'React + TS',
@@ -47,6 +53,11 @@ const outcomes: Record<string, string> = {
 }
 const origins = { sample: '样本回放', cloud: '云端模型', platform: '平台检查' }
 const failures: Record<string, string> = {
+  STACK_CONFLICT: '模型选择与项目或指定技术栈冲突，已阻止执行。',
+  NOT_APPROVED: '操作员未通过本次源码审核。',
+  PREVIEW_BUSY: '内置数据接口繁忙，请稍后重试。',
+  RUNNER: '全栈执行器暂不可用，请稍后重试。',
+  REPLAY_MISMATCH: '任务恢复时上下文已变化，已停止自动执行。',
   UPSTREAM_HTTP: '模型服务未返回有效响应，请稍后重试。',
   UPSTREAM_UNKNOWN: '模型连接中断，请稍后重试。',
   OUTPUT_LIMIT: '模型输出不完整，建议拆分需求后再试。',
@@ -99,9 +110,11 @@ function Message({
           : card
             ? p.browserOnly
               ? '前端构建通过，草稿已保存。请在预览中验证交互。'
-              : p.built
-                ? '已通过云端构建和 Node.js 接口验证，草稿可试用。'
-                : '已保存草稿，静态检查通过。'
+              : p.managed
+                ? '已构建 React 应用并验证内置 Node.js 数据接口。可先在副本中试用。'
+                : p.built
+                  ? '已通过云端构建和 Node.js 接口验证，草稿可试用。'
+                  : '已保存草稿，静态检查通过。'
             : (p.message ?? outcomes[p.state!] ?? '任务结束')}
         {p.state === 'failed' && <small> · {failures[p.reason!] ?? p.reason} 未保存新草稿。</small>}
       </p>
@@ -120,9 +133,13 @@ function Message({
               return (
                 <li key={turn}>
                   {tool
-                    ? p.built && tool === 'check_project'
-                      ? '检查源码与云端构建'
-                      : (tools[tool] ?? tool)
+                    ? tool === 'select_runtime' && card
+                      ? '选择技术栈 · ' + profiles[card.profile]
+                      : p.built && tool === 'check_project'
+                        ? p.managed
+                          ? '构建前端并验证内置数据接口'
+                          : '检查源码与云端构建'
+                        : (tools[tool] ?? tool)
                     : correction
                       ? '请求模型纠正输出 · ' + correction.issue
                       : '未完成工具调用'}
@@ -161,6 +178,8 @@ function Message({
 }
 
 function welcome(session: Session) {
+  if (session.unified && session.generation)
+    return '描述你要做的应用，也可以直接指定技术栈。提交后可以离开，稍后从最近项目查看进度。'
   if (session.browserId)
     return session.generation
       ? '描述一个纯前端应用，提交后可以离开。回来时查看进度或直接试用。'
@@ -181,6 +200,11 @@ function welcome(session: Session) {
 function Workspace({ session, id }: { session: Session; id: string }) {
   const [list, setList] = useState<Project[]>([])
   const [history, setHistory] = useState<History>()
+  const [target, setTarget] = useState<Target>('auto')
+  const selected = history?.active?.profile
+  const mode = id ? history?.project.target : target
+  const auto = session.unified && mode === 'auto' && !selected
+  const full = session.unified && (mode === 'fullstack' || selected === 'atom-react-node-v1')
   const [text, type] = useState(
     () => local('text' + id) || (!id && session.sample ? createTodo : ''),
   )
@@ -313,6 +337,7 @@ function Workspace({ session, id }: { session: Session; id: string }) {
     const base = {
       requestId,
       projectId: id || null,
+      ...(session.unified && !id ? { target } : {}),
       baseId: latest ?? null,
       revision: history?.project.revision ?? 0,
     }
@@ -366,34 +391,44 @@ function Workspace({ session, id }: { session: Session; id: string }) {
       for (const c of card.changes) modified.set(c.path, !modified.get(c.path))
   }
   const counted = modified.get('client/App.tsx')
-  const suggestions = session.browserId
-    ? latest
-      ? []
-      : ['做一个 React 专注计时器，支持开始、暂停、重置和自定义时长。']
-    : session.collections
-      ? [
-          latest
-            ? '保留商品和全部原有功能，为商品新增可编辑的货架位置字段，默认值为空字符串，每行都可修改并保存。'
-            : '使用 React + TypeScript + Node.js 开发小型库存台账，可以录入商品名称和初始数量，每行都有入库加一和出库减一，库存不能为负。显示库存总量。请用简洁的浅色界面。',
-        ]
-      : session.dynamic
-        ? [
-            latest
-              ? '保留现有添加、勾选和未完成筛选。在进度条旁显示完成百分比，增加「已完成」筛选，保留现有数据和样式。'
-              : '使用 React + TypeScript + Node.js 做一个周末心愿清单，支持添加心愿、勾选完成和筛选未完成。用简洁的暖色卡片和余量统计。',
-          ]
-        : session.preview
-          ? latest
-            ? [title === createBook ? bookRevisions[counted ? 1 : 0] : revisions[counted ? 2 : 0]]
-            : [createTodo, createBook]
-          : sample
-            ? latest
-              ? [
-                  revisions[modified.get('client/App.tsx') ? 2 : 0]!,
-                  revisions[modified.get('client/app.css') ? 3 : 1]!,
-                ]
-              : [createTodo]
-            : []
+  const suggestions = auto
+    ? ['做一个可暂停和重置的计时器。', '做一份库存清单，商品名称和库存数量需要保存在云端。']
+    : full
+      ? latest
+        ? []
+        : ['做一个库存台账，支持录入商品名称、初始库存，以及入库和出库，库存不能为负。']
+      : session.browserId
+        ? latest
+          ? []
+          : ['做一个 React 专注计时器，支持开始、暂停、重置和自定义时长。']
+        : session.collections
+          ? [
+              latest
+                ? '保留商品和全部原有功能，为商品新增可编辑的货架位置字段，默认值为空字符串，每行都可修改并保存。'
+                : '使用 React + TypeScript + Node.js 开发小型库存台账，可以录入商品名称和初始数量，每行都有入库加一和出库减一，库存不能为负。显示库存总量。请用简洁的浅色界面。',
+            ]
+          : session.dynamic
+            ? [
+                latest
+                  ? '保留现有添加、勾选和未完成筛选。在进度条旁显示完成百分比，增加「已完成」筛选，保留现有数据和样式。'
+                  : '使用 React + TypeScript + Node.js 做一个周末心愿清单，支持添加心愿、勾选完成和筛选未完成。用简洁的暖色卡片和余量统计。',
+              ]
+            : session.preview
+              ? latest
+                ? [
+                    title === createBook
+                      ? bookRevisions[counted ? 1 : 0]
+                      : revisions[counted ? 2 : 0],
+                  ]
+                : [createTodo, createBook]
+              : sample
+                ? latest
+                  ? [
+                      revisions[modified.get('client/App.tsx') ? 2 : 0]!,
+                      revisions[modified.get('client/app.css') ? 3 : 1]!,
+                    ]
+                  : [createTodo]
+                : []
   const disabled = !session.generation || posting || loading || !!offline || !!unknown
   const composer = (
     <div className="compose">
@@ -457,9 +492,13 @@ function Workspace({ session, id }: { session: Session; id: string }) {
                   : sample
                     ? '固定样本 · 不调用模型'
                     : session.generation
-                      ? session.dynamic
-                        ? '需操作员接入 · 提交不自动计费'
-                        : '云端模型 · 发送可能计费'
+                      ? auto
+                        ? '云端模型 · 可能计费 · 自定义后端需审核'
+                        : full
+                          ? '云端生成 · 可能计费 · 自定义后端需审核'
+                          : session.dynamic
+                            ? '需操作员接入 · 提交不自动计费'
+                            : '云端模型 · 发送可能计费'
                       : '当前仅可查看草稿'}
           </small>
           {waiting && (
@@ -501,7 +540,17 @@ function Workspace({ session, id }: { session: Session; id: string }) {
         )}
         <span className="cloud">
           <Icon name="cloud" />
-          {sample ? '样本工作台' : '工程工作台'}
+          {id && session.unified && history
+            ? auto
+              ? '智能选择'
+              : full
+                ? '全栈 · Node.js'
+                : selected
+                  ? profiles[selected]
+                  : '纯前端'
+            : sample
+              ? '样本工作台'
+              : '工程工作台'}
         </span>
         {id && <a href="#new">我的项目</a>}
       </header>
@@ -511,6 +560,22 @@ function Workspace({ session, id }: { session: Session; id: string }) {
             <img alt="" src={plane} />
             <h1>{sample ? '体验一次应用迭代' : '想做一个什么应用？'}</h1>
             <p>{welcome(session)}</p>
+            {session.generation && session.unified && (
+              <div className="targets" role="group" aria-label="项目运行方式">
+                {(['auto', 'browser', 'fullstack'] as const).map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    disabled={posting || !!unknown}
+                    aria-pressed={value === target}
+                    onClick={() => setTarget(value)}
+                  >
+                    <strong>{modes[value][0]}</strong>
+                    <span>{modes[value][1]}</span>
+                  </button>
+                ))}
+              </div>
+            )}
             {session.generation && composer}
             {session.browserId && !session.generation && (
               <p>
@@ -519,16 +584,24 @@ function Workspace({ session, id }: { session: Session; id: string }) {
               </p>
             )}
             <p className="hint">
-              {session.dynamic
-                ? '对话和源码存于云端，操作员可审核本次任务。'
-                : '对话与源码保存在云端，仅当前浏览器可访问。'}
-              {session.browserId
-                ? '支持 React 和原生 JavaScript，预览内状态仅保留到页面关闭或刷新。'
-                : session.preview
-                  ? session.versions
-                    ? '采用后正式数据保存到云端，试用改动不会带入。'
-                    : '仅限预审样本，试用数据临时保存。'
-                  : '草稿暂不支持运行。'}
+              {session.unified
+                ? auto
+                  ? '纯前端刷新后状态重置。普通清单可自动接入云端存储，自定义后端需人工审核。请使用测试数据。'
+                  : full
+                    ? '内置接口支持查询、新增和更新，采用后可保存正式数据。自定义 Node.js 后端需人工审核。'
+                    : '纯前端自动构建。代码版本保存在云端，预览内状态刷新后重置。'
+                : session.dynamic
+                  ? '对话和源码存于云端，操作员可审核本次任务。'
+                  : '对话与源码保存在云端，仅当前浏览器可访问。'}
+              {session.unified
+                ? null
+                : session.browserId
+                  ? '支持 React 和原生 JavaScript，预览内状态仅保留到页面关闭或刷新。'
+                  : session.preview
+                    ? session.versions
+                      ? '采用后正式数据保存到云端，试用改动不会带入。'
+                      : '仅限预审样本，试用数据临时保存。'
+                    : '草稿暂不支持运行。'}
             </p>
             {!session.generation && offline && <p role="alert">{offline}</p>}
             {!!list.length && (
@@ -537,10 +610,19 @@ function Workspace({ session, id }: { session: Session; id: string }) {
                 {list.map((p) => (
                   <a key={p.id} href={'#' + p.id}>
                     <Icon name="code" />
-                    <strong>{p.title}</strong>
+                    <strong>
+                      {p.target && (
+                        <span className="target-tag">
+                          {p.phase === 'review' ? '全栈' : modes[p.target][0]}
+                        </span>
+                      )}
+                      {p.title}
+                    </strong>
                     <small>
                       {p.state === 'running'
-                        ? '后台生成中'
+                        ? p.phase === 'review'
+                          ? '待审核'
+                          : '后台生成中'
                         : p.state && outcomes[p.state]
                           ? p.state === 'interrupted'
                             ? '执行中断'
@@ -605,14 +687,25 @@ function Workspace({ session, id }: { session: Session; id: string }) {
                 {active && !waiting && (
                   <div role="status" className="working">
                     <Logo />
-                    {session.browserId ? (
+                    {session.unified && active.phase === 'review' ? (
+                      <span className="pending-review">
+                        <strong>React + Node.js</strong> · 等待操作员审核源码
+                        {active.deadline && ' · 截止 ' + date(active.deadline)}
+                        <br />
+                        请将任务编号交给操作员，审核通过后自动继续。
+                        <br />
+                        <code>{active.runId}</code>
+                      </span>
+                    ) : session.browserId ? (
                       <span>
                         {active.turn ? '第 ' + active.turn + ' 轮 · ' : ''}
                         {
                           (
                             {
                               model: '正在请求模型',
-                              build: '正在构建预览',
+                              correcting: '正在纠正模型输出',
+                              managed: '正在验证内置数据接口并构建预览',
+                              build: full ? '正在构建并验证接口' : '正在构建预览',
                               recover: '正在恢复任务',
                               queued: '等待后台执行',
                               ...tools,
@@ -671,13 +764,23 @@ function Workspace({ session, id }: { session: Session; id: string }) {
               ) : (
                 <div className="empty">
                   <Icon name="code" />
-                  <strong>{active && !waiting ? '正在准备草稿' : '暂无草稿'}</strong>
+                  <strong>
+                    {active?.phase === 'review'
+                      ? '等待源码审核'
+                      : active && !waiting
+                        ? '正在准备草稿'
+                        : '暂无草稿'}
+                  </strong>
                   <p>
-                    {session.browserId
-                      ? '构建完成后会自动显示预览。'
-                      : session.dynamic
-                        ? '审核、构建和接口验证通过后可试用。'
-                        : '静态检查通过后，这里会显示工程文件。'}
+                    {auto
+                      ? 'Agent 将根据需求选择技术栈。自定义后端需人工审核。'
+                      : full
+                        ? '内置数据接口验证通过后可试用。自定义后端需人工审核。'
+                        : session.browserId
+                          ? '构建完成后会自动显示预览。'
+                          : session.dynamic
+                            ? '审核、构建和接口验证通过后可试用。'
+                            : '静态检查通过后，这里会显示工程文件。'}
                   </p>
                 </div>
               )}

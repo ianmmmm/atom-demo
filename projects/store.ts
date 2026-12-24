@@ -4,12 +4,22 @@ import type { Input } from '../server/agent/context.ts'
 import type { Run, Task } from '../server/agent/runtime.ts'
 import type { ProjectBase } from '../server/agent/project-tools.ts'
 import type { Database, Sql } from './db.ts'
+import { managed, managedApi } from './managed.ts'
 import { persistBundle } from './dynamic.ts'
 import type { Bundle } from '../server/execution/direct/artifact.ts'
 import { loadSnapshot, saveSnapshot, type Baseline } from './snapshots.ts'
-import { parseSubmission, uuid } from './submission.ts'
+import { fullStack, type Profile } from '../server/agent/profiles.ts'
+import { parseSubmission, uuid, type Target } from './submission.ts'
 
-type Project = { id: string; revision: number; latest: string | null; seq: number }
+// Keep the original user preference immutable. Only a committed snapshot pins an automatic project.
+const resolvedTarget = `(SELECT CASE WHEN t.target='auto' AND s.profile IS NOT NULL
+    THEN CASE WHEN s.profile='${fullStack}' THEN 'fullstack' ELSE 'browser' END
+    ELSE t.target END FROM targets t LEFT JOIN b1.snapshots s
+    ON s.project=t.project AND s.id=p.latest WHERE t.project=p.id)`
+const accepts = (target: Target, profile: Profile) =>
+  target === 'auto' || (target === 'fullstack') === (profile === fullStack)
+
+type Project = { target?: Target; id: string; revision: number; latest: string | null; seq: number }
 type Status =
   | 'running'
   | 'waiting'
@@ -22,6 +32,7 @@ type Status =
   | 'stopped'
 type Row = Baseline & {
   task: string
+  deadline: Date
   state: Status
   used: number
   fingerprint: string
@@ -29,11 +40,11 @@ type Row = Baseline & {
 }
 type Prepare<T> = (task: Task, input: Input, base?: ProjectBase) => T
 export type Lease = { run: string; owner: string; worker: string }
-export type Checkpoint = { input: string; raw: string }
+export type Checkpoint = { input: string; raw: string; issue?: string }
 /** Fence all background writes, including completion, against a newer worker. */
 async function fence(c: Sql, id: string, worker: string) {
   const hit = await c.query(
-    'SELECT run FROM b34.jobs WHERE run=$1 AND worker=$2 AND lease>clock_timestamp() FOR UPDATE',
+    'SELECT run FROM jobs WHERE run=$1 AND worker=$2 AND lease>clock_timestamp() FOR UPDATE',
     [id, worker],
   )
   ensure(hit.rows.length, 'REVOKED', 409)
@@ -102,8 +113,38 @@ async function findRun(c: Sql, owner: string, id: string) {
 export class ProjectStore {
   constructor(
     private readonly db: Database,
-    readonly background = false,
+    readonly background: boolean | 'unified' = false,
   ) {}
+
+  get unified() {
+    return this.background === 'unified'
+  }
+  /** Select a project's immutable execution boundary, including before its first draft. */
+  private async target(c: Sql, project: string): Promise<Target> {
+    if (!this.unified) return 'browser'
+    const row = (
+      await c.query<{ target: Target }>(
+        `SELECT ${resolvedTarget} AS target FROM b1.projects p WHERE p.id=$1`,
+        [project],
+      )
+    ).rows[0]
+    ensure(row?.target, 'NOT_FOUND', 404)
+    return row.target
+  }
+
+  /** Forget temporary source and checkpoints after the run or anonymous session expires. */
+  async clearExpired() {
+    ensure(this.unified, 'CONFIG')
+    await this.db.transaction(async (c) => {
+      await c.query(`WITH expired AS (
+          UPDATE jobs j SET replies='[]',inflight=false
+          FROM b1.runs r JOIN b1.owners o ON r.owner=o.id
+          WHERE j.run=r.id AND (j.phase='review' OR j.replies<>'[]'::jsonb)
+            AND (r.deadline<=clock_timestamp() OR o.expires<=clock_timestamp() OR r.state<>'running')
+          RETURNING j.run
+       ) DELETE FROM reviews WHERE approved IS NULL AND run IN (SELECT run FROM expired)`)
+    })
+  }
 
   /** Claim only jobs registered by this deployment. A lost worker has a short lease. */
   async claim(): Promise<Lease | undefined> {
@@ -112,14 +153,15 @@ export class ProjectStore {
       const worker = randomUUID()
       const job = (
         await c.query<{ run: string; owner: string }>(`
-      SELECT j.run,r.owner FROM b34.jobs j JOIN b1.runs r ON r.id=j.run
+      SELECT j.run,r.owner FROM jobs j JOIN b1.runs r ON r.id=j.run
       JOIN b1.owners o ON o.id=r.owner WHERE o.expires>clock_timestamp() AND r.state='running'
+      AND (j.phase<>'review' OR r.deadline<=clock_timestamp())
       AND (j.lease IS NULL OR j.lease<=clock_timestamp())
       ORDER BY r.created LIMIT 1 FOR UPDATE OF j SKIP LOCKED`)
       ).rows[0]
       if (!job) return
       await c.query(
-        "UPDATE b34.jobs SET worker=$2,lease=clock_timestamp()+interval '60 seconds',phase='recover' WHERE run=$1",
+        "UPDATE jobs SET worker=$2,lease=clock_timestamp()+interval '60 seconds',phase='recover' WHERE run=$1",
         [job.run, worker],
       )
       return { ...job, worker }
@@ -136,12 +178,64 @@ export class ProjectStore {
       return work(c, current)
     })
   }
+  /** Persist a validated selection under the worker lease. Replays may only confirm it. */
+  async selectRuntime(job: Lease, profile: Profile): Promise<void> {
+    ensure(this.unified, 'CONFIG')
+    const selected = await this.withJob(job, async (c, r) => {
+      ensure(accepts(await this.target(c, r.project), profile), 'TARGET')
+      const result = await c.query(
+        'UPDATE jobs SET profile=$2 WHERE run=$1 AND (profile IS NULL OR profile=$2) RETURNING run',
+        [job.run, profile],
+      )
+      ensure(result.rows.length, 'STACK_CONFLICT')
+      return true
+    })
+    ensure(selected, 'REVOKED')
+  }
+
+  /** Authorize an operator against a live run, following the same lock order as cancellation. */
+  async withReview<T>(
+    run: string,
+    allowed: (owner: string) => boolean,
+    work: (c: Sql, turn: number) => Promise<T>,
+  ) {
+    ensure(this.unified, 'CONFIG')
+    const row = await this.db.transaction(
+      async (c) =>
+        (
+          await c.query<{ owner: string; project: string }>(
+            'SELECT r.owner,r.project FROM jobs j JOIN b1.runs r ON r.id=j.run WHERE j.run=$1',
+            [run],
+          )
+        ).rows[0],
+    )
+    ensure(row && allowed(row.owner), 'NOT_FOUND', 404)
+    return this.transaction(row.owner, async (c) => {
+      const { current } = await lockProject(c, row.owner, row.project)
+      ensure(
+        current?.id === run &&
+          current.state === 'running' &&
+          accepts(await this.target(c, row.project), fullStack),
+        'STALE',
+        409,
+      )
+      const job = (
+        await c.query<{ turn: number }>(
+          "SELECT turn FROM jobs WHERE run=$1 AND phase='review' AND profile='atom-react-node-v1' AND lease IS NULL FOR UPDATE",
+          [run],
+        )
+      ).rows[0]
+      ensure(job, 'STALE', 409)
+      return work(c, job.turn)
+    })
+  }
+
   /** Restore trusted inputs only. No browser-provided replay state is accepted. */
   async resume(job: Lease) {
     return this.withJob(job, async (c, r) => {
       const { replies, inflight, turn } = (
         await c.query<{ replies: Checkpoint[]; inflight: boolean; turn: number }>(
-          'SELECT replies,inflight,turn FROM b34.jobs WHERE run=$1',
+          'SELECT replies,inflight,turn FROM jobs WHERE run=$1',
           [job.run],
         )
       ).rows[0]!
@@ -153,7 +247,15 @@ export class ProjectStore {
           ? { clarification: { question: r.question, answer: r.reply } }
           : {}),
       }
-      return { task: { id: r.task, used: r.used, goalHash: digest(r.goal) }, input, base, replies }
+      const target = await this.target(c, r.project)
+      ensure(!base || (target !== 'auto' && accepts(target, base.profile)), 'TARGET')
+      return {
+        target,
+        task: { id: r.task, used: r.used, goalHash: digest(r.goal) },
+        input,
+        base,
+        replies,
+      }
     })
   }
 
@@ -194,7 +296,7 @@ export class ProjectStore {
     prepare: Prepare<T>,
     reviewed = false,
   ) {
-    const cmd = parseSubmission(body)
+    const cmd = parseSubmission(body, this.unified)
     return this.transaction(owner, async (c) => {
       const previous = await byRequest(c, owner, cmd.requestId)
       if (previous) {
@@ -210,7 +312,9 @@ export class ProjectStore {
           [id, owner],
         )
         ensure(created.rows.length, 'PROJECT_LIMIT', 429)
-      }
+        if (this.unified)
+          await c.query('INSERT INTO targets(project,target) VALUES($1,$2)', [id, cmd.target])
+      } else if (this.unified) await this.target(c, id)
       const { p, current } = await lockProject(c, owner, id)
       ensure(p.revision === cmd.revision && p.latest === cmd.baseId, 'STALE_BASE', 409)
       const limits = (
@@ -292,7 +396,12 @@ export class ProjectStore {
           ],
         )
       ).rows[0]!
-      if (this.background) await c.query('INSERT INTO b34.jobs(run) VALUES($1)', [run.id])
+      if (this.unified)
+        await c.query('INSERT INTO jobs(run,profile) VALUES($1,$2)', [
+          run.id,
+          base?.profile ?? null,
+        ])
+      else if (this.background) await c.query('INSERT INTO jobs(run) VALUES($1)', [run.id])
       if (reviewed || this.background)
         await c.query(
           "UPDATE b1.runs SET deadline=clock_timestamp()+interval '15 minutes' WHERE id=$1",
@@ -320,7 +429,7 @@ export class ProjectStore {
       const { current } = await lockProject(c, owner, row.project)
       ensure(current?.id === id && current.state === 'running', 'REVOKED')
       return (
-        (await c.query('SELECT registry FROM b33.data WHERE project=$1', [row.project])).rows[0]
+        (await c.query('SELECT registry FROM data WHERE project=$1', [row.project])).rows[0]
           ?.registry ?? {}
       )
     })
@@ -358,7 +467,7 @@ export class ProjectStore {
       if (this.background) {
         ensure(reviewed?.worker, 'REVOKED')
         await fence(c, run.id, reviewed.worker)
-        await c.query("UPDATE b34.jobs SET replies='[]',inflight=false,lease=NULL WHERE run=$1", [
+        await c.query("UPDATE jobs SET replies='[]',inflight=false,lease=NULL WHERE run=$1", [
           run.id,
         ])
       }
@@ -367,6 +476,31 @@ export class ProjectStore {
       let snapshot
       if (status.reason === 'draft_requested') {
         ensure(run.projectDraft, 'MISSING_RESULT')
+        if (this.unified) {
+          const isServer = run.projectDraft.profile === fullStack
+          ensure(accepts(await this.target(c, row.project), run.projectDraft.profile), 'TARGET')
+          ensure(
+            (
+              await c.query('SELECT 1 FROM jobs WHERE run=$1 AND profile=$2', [
+                run.id,
+                run.projectDraft.profile,
+              ])
+            ).rows.length,
+            'STACK_CONFLICT',
+          )
+          const fixed = reviewed?.bundle?.api === managedApi
+          ensure(fixed === (isServer && managed(run.projectDraft.candidate)), 'BAD_RELEASE')
+          if (isServer && !fixed)
+            ensure(
+              (
+                await c.query(
+                  'SELECT 1 FROM reviews WHERE run=$1 AND hash=$2 AND approved=true AND diagnostic IS NULL',
+                  [run.id, run.projectDraft.candidate.inputHash],
+                )
+              ).rows.length,
+              'NOT_APPROVED',
+            )
+        }
         snapshot = await saveSnapshot(c, current, run.projectDraft)
         if (reviewed)
           await persistBundle(c, row.project, run.projectDraft.candidate.inputHash, reviewed.bundle)
@@ -380,7 +514,8 @@ export class ProjectStore {
         `UPDATE b1.runs SET state=$2,used=$3,
         question=coalesce($4,question),deadline=CASE WHEN $2='waiting' THEN clock_timestamp()+interval '10 minutes' ELSE deadline END
         WHERE id=$1 AND state='running' AND deadline>clock_timestamp()
-        AND EXISTS (SELECT 1 FROM b1.owners WHERE id=$5 AND expires>clock_timestamp()) RETURNING id`,
+        AND EXISTS (SELECT 1 FROM b1.owners WHERE id=$5 AND expires>clock_timestamp())
+        RETURNING id, floor(extract(epoch FROM (clock_timestamp()-created))*1000)::int AS elapsed`,
         [run.id, state, run.task.used, state === 'waiting' ? answer!.message : null, owner],
       )
       ensure(update.rows.length, 'LEASE_EXPIRED', 409)
@@ -388,14 +523,20 @@ export class ProjectStore {
       await append(c, current, {
         kind: 'result',
         origin: status.turns ? origin : 'platform',
-        elapsedMs: status.events.at(-1)?.elapsedMs,
+        elapsedMs: this.unified ? update.rows[0]!.elapsed : status.events.at(-1)?.elapsedMs,
         corrections: status.events
           .filter((e) => e.correction)
           .map((e) => ({ turn: e.turn, issue: e.issue })),
         state,
         turns: status.turns,
         ...(reviewed && snapshot
-          ? { built: true, ...(this.background ? { browserOnly: true } : {}) }
+          ? {
+              built: true,
+              ...(reviewed.bundle?.api === managedApi ? { managed: true } : {}),
+              ...(this.background && run.projectDraft?.profile !== fullStack
+                ? { browserOnly: true }
+                : {}),
+            }
           : {}),
         tools,
         snapshot,
@@ -431,10 +572,10 @@ export class ProjectStore {
       if (current?.id === id && (state === 'cancelled' || current.state === 'running')) {
         if (worker) await fence(c, id, worker)
         await terminate(c, current, state)
+        if (this.unified)
+          await c.query('DELETE FROM reviews WHERE run=$1 AND approved IS NULL', [id])
         if (this.background)
-          await c.query("UPDATE b34.jobs SET replies='[]',inflight=false,lease=NULL WHERE run=$1", [
-            id,
-          ])
+          await c.query("UPDATE jobs SET replies='[]',inflight=false,lease=NULL WHERE run=$1", [id])
       }
       return receipt(await findRun(c, owner, id))
     })
@@ -446,11 +587,12 @@ export class ProjectStore {
       owner,
       async (c) =>
         (
-          await c.query<Project>(
+          await c.query<Project & { state?: Status; phase?: string }>(
             `SELECT id,revision,latest,seq,updated,
+            ${this.unified ? `${resolvedTarget} AS target,(SELECT j.phase FROM jobs j JOIN b1.runs r ON j.run=r.id WHERE r.project=p.id AND r.state='running' AND r.deadline>clock_timestamp()) AS phase,` : ''}
             ${this.background ? "(SELECT CASE WHEN state='running' AND deadline<=clock_timestamp() THEN 'interrupted' ELSE state END FROM b1.runs WHERE project=p.id ORDER BY created DESC LIMIT 1) AS state," : ''}
             (SELECT left(goal,72) FROM b1.runs WHERE project=p.id ORDER BY created LIMIT 1) AS title
-           FROM b1.projects p WHERE owner=$1 ORDER BY updated DESC,id`,
+           FROM b1.projects p WHERE owner=$1 ${this.unified ? 'AND EXISTS(SELECT 1 FROM targets WHERE project=p.id)' : ''} ORDER BY updated DESC,id`,
             [owner],
           )
         ).rows,
@@ -463,6 +605,7 @@ export class ProjectStore {
     ensure(Number.isSafeInteger(after) && after >= 0 && after <= 2147483647, 'CURSOR')
     return this.transaction(owner, async (c) => {
       const { p, current } = await lockProject(c, owner, id)
+      if (this.unified) p.target = await this.target(c, id)
       const events = (
         await c.query<{ seq: number; payload: object }>(
           `SELECT seq,id,task,run,created,payload FROM b1.events
@@ -475,9 +618,14 @@ export class ProjectStore {
         active: current
           ? {
               ...receipt(current),
+              ...(this.unified ? { deadline: current.deadline } : {}),
               ...(this.background && current.state === 'running'
-                ? (await c.query('SELECT phase,turn FROM b34.jobs WHERE run=$1', [current.id]))
-                    .rows[0]
+                ? (
+                    await c.query<{ phase: string; turn: number; profile?: Profile | null }>(
+                      `SELECT phase,turn${this.unified ? ',profile' : ''} FROM jobs WHERE run=$1`,
+                      [current.id],
+                    )
+                  ).rows[0]
                 : {}),
             }
           : null,

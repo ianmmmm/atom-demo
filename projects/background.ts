@@ -1,9 +1,14 @@
+import type { Dynamic } from './dynamic.ts'
+import { decideReview, buildReviewed } from './review.ts'
 import { randomUUID } from 'node:crypto'
 import { Budget } from '../server/agent/budget.ts'
 import { digest, ensure } from '../server/agent/guard.ts'
+import { fullStack } from '../server/agent/profiles.ts'
 import { Run } from '../server/agent/runtime.ts'
 import type { AgentConfig } from '../server/agent/service.ts'
 import type { Bundle } from '../server/execution/direct/artifact.ts'
+import { managed } from './managed.ts'
+import { buildManaged } from './managed-build.ts'
 import { bundleFrontend } from './frontend.ts'
 import { ProjectStore, type Lease } from './store.ts'
 
@@ -15,16 +20,31 @@ export class Background {
   private running?: Promise<void>
   private active?: Run
   private closed = false
+  private nextCleanup = 0
   private timer?: NodeJS.Timeout
   constructor(
     private store: ProjectStore,
     private config?: AgentConfig,
     private allowedId?: string,
+    readonly reviewer?: Dynamic,
   ) {
-    ensure(store.background, 'CONFIG')
+    ensure(store.background && (store.unified ? reviewer?.collections : !reviewer), 'CONFIG')
   }
   allowed(owner: string) {
     return !this.closed && !!this.config && this.allowedId === browserId(owner)
+  }
+  /** Only reviewed full-stack jobs use this endpoint. No browser session is sufficient. */
+  async review(header: string | undefined, body: unknown) {
+    ensure(this.reviewer, 'CONFIG')
+    const result = await decideReview(
+      this.store,
+      this.reviewer,
+      (owner) => this.allowed(owner),
+      header,
+      body,
+    )
+    if ('accepted' in result) this.wake()
+    return result
   }
   async submit(owner: string, body: unknown) {
     ensure(this.allowed(owner), 'NOT_PAIRED', 403)
@@ -57,6 +77,10 @@ export class Background {
   }
   /** Never hold a database connection while waiting for the model or compiler. */
   async drain() {
+    if (this.store.unified && !this.closed && Date.now() >= this.nextCleanup) {
+      await this.store.clearExpired()
+      this.nextCleanup = Date.now() + 60000
+    }
     while (!this.closed) {
       const job = await this.store.claim()
       if (!job) return
@@ -68,7 +92,7 @@ export class Background {
         this.active = undefined
         if (this.closed)
           await this.store.withJob(job, async (c) => {
-            await c.query("UPDATE b34.jobs SET lease=NULL,phase='recover' WHERE run=$1", [job.run])
+            await c.query("UPDATE jobs SET lease=NULL,phase='recover' WHERE run=$1", [job.run])
           })
       }
     }
@@ -79,21 +103,22 @@ export class Background {
     const saved = await this.store.resume(job)
     const config = this.config
     ensure(saved && config && this.allowed(owner), 'INTERRUPTED')
+    const auto = saved.target === 'auto'
+    const full = saved.target === 'fullstack'
+    let parked = false
     let cursor = 0
     let bundle: Bundle | undefined
     const update = async (set: string, values: unknown[] = []) => {
       const ok = await this.store.withJob(job, async (c) => {
         await c.query(
-          "UPDATE b34.jobs SET lease=clock_timestamp()+interval '60 seconds'" +
-            set +
-            ' WHERE run=$1',
+          "UPDATE jobs SET lease=clock_timestamp()+interval '60 seconds'" + set + ' WHERE run=$1',
           [id, ...values],
         )
         return true
       })
       ensure(ok, 'REVOKED')
     }
-    const run = new Run(
+    const run: Run = new Run(
       saved.task,
       owner,
       saved.input,
@@ -116,6 +141,7 @@ export class Background {
             return config.model.send(body, AbortSignal.any([signal, AbortSignal.timeout(180000)]))
           },
         },
+        replayIssue: () => saved.replies[cursor - 1]?.issue,
         checkpoint: async (body, response, usage, call) => {
           if (cursor <= saved.replies.length) return
           const raw = JSON.stringify({
@@ -127,19 +153,59 @@ export class Background {
               output_tokens: usage.output,
               total_tokens: usage.total,
             },
-            output: [call],
+            output: 'issue' in call ? [] : [call],
           })
           await update(',phase=$2,inflight=false,replies=replies||$3::jsonb', [
-            call.name,
-            JSON.stringify([{ input: digest(body), raw }]),
+            'issue' in call ? 'correcting' : call.name,
+            JSON.stringify([
+              { input: digest(body), raw, ...('issue' in call ? { issue: call.issue } : {}) },
+            ]),
           ])
         },
       },
       {
         resumeId: id,
         base: saved.base,
-        browserOnly: true,
-        build: async (source, signal) => {
+        auto,
+        browserOnly: saved.target === 'browser',
+        collections: full || auto,
+        managedCollections: this.store.unified && (full || auto),
+        onSelect: this.store.unified
+          ? (profile) => this.store.selectRuntime(job, profile)
+          : undefined,
+        build: async (source, signal, profile) => {
+          ensure(auto || full === (profile === fullStack), 'TARGET')
+          if (profile === fullStack) {
+            const reviewer = this.reviewer
+            ensure(reviewer, 'CONFIG')
+            if (managed(source)) {
+              await update(",phase='managed'")
+              const outcome = await buildManaged(
+                source,
+                saved.base?.candidate,
+                await this.store.registry(owner, id),
+                signal,
+              )
+              if (!outcome.ok) return { ...outcome, managed: true }
+              bundle = outcome.bundle
+              return { ok: true, managed: true }
+            }
+            const outcome = await buildReviewed(
+              this.store,
+              reviewer,
+              job,
+              cursor,
+              source,
+              saved.base?.candidate,
+              signal,
+              () => {
+                parked = true
+                run.suspendForReview()
+              },
+            )
+            if (outcome.ok) bundle = reviewer.take(id)
+            return outcome
+          }
           await update(",phase='build'")
           try {
             bundle = await bundleFrontend(source, signal)
@@ -160,7 +226,8 @@ export class Background {
     try {
       void run.start()
       await run.finished
-      if (!this.closed) await this.store.complete(owner, run, 'cloud', { bundle, worker })
+      if (!this.closed && !parked)
+        await this.store.complete(owner, run, 'cloud', { bundle, worker })
     } finally {
       clearInterval(pulse)
     }

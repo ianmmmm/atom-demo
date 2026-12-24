@@ -18,10 +18,11 @@ export class ProjectService {
     readonly dynamic?: Dynamic,
     readonly background?: Background,
   ) {
+    ensure(!store.unified || (background?.reviewer && !dynamic && !config), 'CONFIG')
     if (config) this.budget = new Budget(config.limits)
   }
   get mode() {
-    if (this.background) return 'background'
+    if (this.background) return this.store.unified ? 'unified' : 'background'
     return this.dynamic
       ? 'dynamic'
       : !this.config

@@ -22,7 +22,9 @@ async function start(): Promise<void> {
     env.PROJECT_DATABASE_URL && host && Number.isInteger(port) && port > 0 && port < 65536,
     'CONFIG',
   )
-  const auto = env.B34_BACKGROUND === 'enabled'
+  const unified = env.B35_UNIFIED === 'enabled'
+  if (unified) ensure(!env.B34_BACKGROUND && !env.B3_COLLECTIONS, 'CONFIG')
+  const auto = unified || env.B34_BACKGROUND === 'enabled'
   if (auto)
     ensure(!env.B3_DYNAMIC && !env.B1_GENERATION && env.B1_BOOTSTRAP === 'existing', 'CONFIG')
   const preview = auto || env.B2_PREVIEW === 'reviewed'
@@ -58,34 +60,20 @@ async function start(): Promise<void> {
       for (const name of ['schema', 'access'])
         await pool.query(readFileSync(new URL('./' + name + '.sql', import.meta.url), 'utf8'))
     await pool.query('SELECT id FROM b1.projects LIMIT 0')
-    if (versions)
-      await pool.query(
-        readFileSync(
-          new URL(
-            auto
-              ? './background.sql'
-              : collections
-                ? './collections.sql'
-                : dynamic
-                  ? './artifacts.sql'
-                  : './versions.sql',
-            import.meta.url,
-          ),
-          'utf8',
-        ),
-      )
+    const schema = unified
+      ? 'unified'
+      : auto
+        ? 'background'
+        : collections
+          ? 'collections'
+          : 'versions'
+    if (versions) {
+      const script = dynamic && !collections ? 'artifacts' : schema
+      await pool.query(readFileSync(new URL('./' + script + '.sql', import.meta.url), 'utf8'))
+    }
     const store = new ProjectStore(
-      postgres(
-        pool,
-        auto
-          ? 'background'
-          : collections
-            ? 'collections'
-            : versions
-              ? 'versions'
-              : restricted || env.B1_BOOTSTRAP === 'existing',
-      ),
-      auto,
+      postgres(pool, versions ? schema : restricted || env.B1_BOOTSTRAP === 'existing'),
+      unified ? 'unified' : auto,
     )
     let background: Background | undefined
     if (auto) {
@@ -95,7 +83,15 @@ async function start(): Promise<void> {
       } catch {
         console.warn('Invalid background model settings. Generation disabled.')
       }
-      background = new Background(store, provider, env.B34_BROWSER?.trim())
+      const reviewer = unified
+        ? new Dynamic(env.OPERATOR_DIGEST ?? '', connect(env.RUNNER_HOST, env.RUNNER_TOKEN), true)
+        : undefined
+      background = new Background(
+        store,
+        provider,
+        (unified ? env.B35_BROWSER : env.B34_BROWSER)?.trim(),
+        reviewer,
+      )
     }
     const app = createProjectApi(
       host,
@@ -103,7 +99,8 @@ async function start(): Promise<void> {
       versions
         ? new Versions(
             store,
-            auto ? 'browser' : (dynamic ?? remoteRunner(env.RUNNER_HOST, env.RUNNER_TOKEN)),
+            background?.reviewer ??
+              (auto ? 'browser' : (dynamic ?? remoteRunner(env.RUNNER_HOST, env.RUNNER_TOKEN))),
           )
         : preview
           ? new Preview()
