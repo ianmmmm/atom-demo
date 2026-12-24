@@ -9,20 +9,18 @@ function App({ port }: { port: MessagePort }) {
   const [filter, select] = useState('全部')
   const submitted = useRef(false)
   useEffect(() => {
+    let previous: View['mode'] | undefined
     port.onmessage = ({ data: v }: { data: View }) => {
       if (!v.busy && submitted.current) {
         if (!v.error) input('')
         submitted.current = v.retry && v.error.includes('待确认')
       }
-      set((old) => {
-        if (old && old.mode !== v.mode) {
-          queueMicrotask(() => {
-            input('')
-            select('全部')
-          })
-        }
-        return v
-      })
+      if (previous && previous !== v.mode) {
+        input('')
+        select('全部')
+      }
+      previous = v.mode
+      set(v)
     }
     return () => {
       port.onmessage = null

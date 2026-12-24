@@ -18,8 +18,9 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='a0p_app') THEN
     CREATE ROLE a0p_app NOLOGIN;
   END IF;
-  IF NOT pg_has_role(current_user,'a0p_app','MEMBER') THEN
-    EXECUTE format('GRANT a0p_app TO %I',current_user);
+  -- Role creators can have ADMIN without SET on PostgreSQL 16+.
+  IF NOT pg_has_role(current_user,'a0p_app','SET') THEN
+    EXECUTE format('GRANT a0p_app TO %I WITH SET TRUE, INHERIT FALSE',current_user);
   END IF;
 END $$;
 GRANT USAGE ON SCHEMA a0p TO a0p_app;
