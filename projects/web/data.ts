@@ -48,6 +48,7 @@ export type Session = {
   generation: boolean
   sample: boolean
   dynamic?: boolean
+  collections?: boolean
   preview?: boolean
   versions?: boolean
 }

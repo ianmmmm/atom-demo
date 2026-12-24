@@ -3,6 +3,13 @@ import { digest, ensure, record, Fault, strictJSON } from '../server/agent/guard
 import type { AgentConfig } from '../server/agent/service.ts'
 import { candidate, type Candidate } from '../server/execution/candidate.ts'
 import { unpack, type Bundle } from '../server/execution/direct/artifact.ts'
+import {
+  contract,
+  compatible,
+  extend,
+  type Contract,
+  type Command,
+} from '../server/execution/collection.ts'
 import type { Runner } from './versions.ts'
 import type { Sql } from './db.ts'
 
@@ -51,6 +58,7 @@ export class Dynamic {
   constructor(
     private operatorDigest: string,
     private send: Transport,
+    readonly collections = false,
   ) {
     ensure(/^[a-f0-9]{64}$/.test(operatorDigest), 'CONFIG')
   }
@@ -104,14 +112,30 @@ export class Dynamic {
     return this.wait(run, { kind: 'model', body }, signal)
   }
   /** Only the operator can approve the exact canonical sources. Host errors are not model errors. */
-  async build(run: string, source: Candidate, signal: AbortSignal) {
+  async build(
+    run: string,
+    source: Candidate,
+    signal: AbortSignal,
+    base?: Candidate,
+    registry: unknown = {},
+  ) {
     this.bundles.delete(run)
+    if (this.collections) {
+      try {
+        const spec = contract(source)
+        if (base) compatible(contract(base), spec)
+        extend(registry, spec)
+      } catch (e) {
+        if (!(e instanceof Fault)) throw e
+        return { ok: false as const, diagnostic: 'SCHEMA_' + e.code }
+      }
+    }
     const approvedHash = await this.wait(run, { kind: 'review', source }, signal)
     ensure(!signal.aborted && approvedHash === source.inputHash, 'NOT_APPROVED')
     const result = await this.send('/build', { files: source.files, approvedHash }, signal)
     if (typeof result.diagnostic === 'string') {
       ensure(
-        /^(TYPECHECK [A-Za-z0-9_.():,/ -]{0,400}|BUNDLE|CONTRACT_(?:list|add|toggle))$/.test(
+        /^(TYPECHECK [A-Za-z0-9_.():,/ -]{0,400}|BUNDLE|CONTRACT_(?:list|add|toggle)|EXAMPLE_[a-z][a-zA-Z0-9_]{0,31})$/.test(
           result.diagnostic,
         ),
         'RUNNER',
@@ -140,12 +164,16 @@ export class Dynamic {
     c: Sql,
     project: string,
     source: Candidate,
-  ): Promise<{ runner: Runner; release: string }> {
+  ): Promise<{
+    runner: Runner<Command, import('../validation/m2/b2c/policy.ts').Sample | 'collection'>
+    release: string
+    spec?: Contract
+  }> {
     const inputHash = candidate(source.files).inputHash
     ensure(inputHash === source.inputHash, 'BAD_RELEASE')
     const row = (
       await c.query<{ bundle: unknown; release: string }>(
-        'SELECT bundle,release FROM b3.artifacts WHERE project=$1 AND hash=$2',
+        'SELECT bundle,release FROM artifacts WHERE project=$1 AND hash=$2',
         [project, inputHash],
       )
     ).rows[0]
@@ -153,8 +181,10 @@ export class Dynamic {
     const bundle = unpack(row.bundle, { inputHash, release: row.release })
     ensure(!/<\/style/i.test(bundle.css), 'STYLE')
     const { release } = bundle
+    const spec = this.collections ? contract(source) : undefined
     return {
       release,
+      spec,
       runner: {
         open: async () => ({
           client: Buffer.from(bundle.js).toString('base64'),
@@ -163,7 +193,7 @@ export class Dynamic {
         execute: async (_, rows, action) => {
           const result = await this.send(
             '/execute',
-            { bundle, inputHash, release, rows, action },
+            { bundle, inputHash, release, rows, action, ...(spec ? { spec } : {}) },
             AbortSignal.timeout(70000),
           )
           ensure(result.release === release && Array.isArray(result.rows), 'BAD_RELEASE', 502)
@@ -184,11 +214,11 @@ export async function persistBundle(
   ensure(value, 'MISSING_ARTIFACT')
   const bundle = unpack(value, { inputHash: hash, release: value.release })
   await c.query(
-    'INSERT INTO b3.artifacts(project,hash,release,bundle) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',
+    'INSERT INTO artifacts(project,hash,release,bundle) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',
     [project, hash, bundle.release, JSON.stringify(bundle)],
   )
   const row = (
-    await c.query('SELECT release FROM b3.artifacts WHERE project=$1 AND hash=$2', [project, hash])
+    await c.query('SELECT release FROM artifacts WHERE project=$1 AND hash=$2', [project, hash])
   ).rows[0]
   ensure(row?.release === bundle.release, 'RELEASE_CONFLICT')
 }

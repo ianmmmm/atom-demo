@@ -1,0 +1,53 @@
+services:
+  - type: web
+    name: atom-b33-runner
+    runtime: docker
+    branch: b3-contracts
+    dockerfilePath: ./validation/m2/b2c/Dynamic.Dockerfile
+    dockerContext: .
+    region: oregon
+    plan: free
+    autoDeployTrigger: "off"
+    healthCheckPath: /healthz
+    envVars:
+      - key: B3_COLLECTIONS
+        value: enabled
+      - key: RUNNER_TOKEN
+        generateValue: true
+  - type: web
+    name: atom-b33-studio
+    runtime: docker
+    branch: b3-contracts
+    dockerfilePath: ./projects/Dockerfile
+    dockerContext: .
+    region: oregon
+    plan: free
+    autoDeployTrigger: "off"
+    healthCheckPath: /healthz
+    envVars:
+      - key: B3_COLLECTIONS
+        value: enabled
+      - key: PROJECT_DATABASE_URL
+        fromDatabase:
+          name: atom-a0p-data
+          property: connectionString
+      - key: B1_BOOTSTRAP
+        value: existing
+      - key: B3_DYNAMIC
+        value: enabled
+      - key: B2_PREVIEW
+        value: reviewed
+      - key: B3_VERSIONS
+        value: enabled
+      - key: RUNNER_HOST
+        fromService:
+          type: web
+          name: atom-b33-runner
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
+      - key: RUNNER_TOKEN
+        fromService:
+          type: web
+          name: atom-b33-runner
+          envVarKey: RUNNER_TOKEN
+      - key: OPERATOR_DIGEST
+        value: "dd2cdf5f2a5342b9df35b3a4edb838213c4099f6160b602da5c9eccbce7908fb"

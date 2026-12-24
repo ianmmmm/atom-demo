@@ -1,3 +1,11 @@
+import {
+  command,
+  validate,
+  extend,
+  projectRows,
+  mergeRows,
+  type Contract,
+} from '../server/execution/collection.ts'
 import { Dynamic } from './dynamic.ts'
 import { randomUUID } from 'node:crypto'
 import { digest, ensure, fields, record, Fault } from '../server/agent/guard.ts'
@@ -23,7 +31,7 @@ type View = {
   owner: string
   project: string
   draft: string
-  sample: Sample
+  sample: Sample | 'collection'
   state: State
   rows: Row[]
   revision: number
@@ -33,9 +41,9 @@ type View = {
 }
 type Receipt = { revision: number; version?: number; snapshot?: string }
 type PreviewAsset = { client: string; style: string }
-export interface Runner {
-  open(sample: Sample): Promise<PreviewAsset>
-  execute(sample: Sample, rows: Row[], action: Action): Promise<{ rows: Row[]; value: unknown }>
+export interface Runner<A = Action, S = Sample> {
+  open(sample: S): Promise<PreviewAsset>
+  execute(sample: S, rows: Row[], action: A): Promise<{ rows: Row[]; value: unknown }>
 }
 
 /** Only the dedicated Render service receives the runner credential, never the browser or child. */
@@ -81,7 +89,8 @@ export function remoteRunner(host?: string, token?: string): Runner {
   }
 }
 
-const family = (sample: Sample) => (sample.startsWith('book') ? 'book' : 'todo')
+const family = (sample: Sample | 'collection') =>
+  sample === 'collection' ? 'collection' : sample.startsWith('book') ? 'book' : 'todo'
 const live = (s: State) => s.head > 0 && s.version === s.head
 const stale = (ok: unknown) => ensure(ok, 'STALE_PREVIEW', 409)
 
@@ -90,7 +99,7 @@ async function state(
   c: Sql,
   project: string,
   draft: Draft,
-  sample: Sample,
+  sample: Sample | 'collection',
   release: string,
 ): Promise<State> {
   const row = (
@@ -98,9 +107,9 @@ async function state(
       `
     SELECT p.latest,coalesce(d.revision,0) revision,coalesce(d.records,'[]'::jsonb) records,
       coalesce(d.family,$3) family,coalesce(v.number,0) version,v.release,
-      coalesce((SELECT max(number) FROM b3.versions WHERE project=p.id),0) head
-    FROM b1.projects p LEFT JOIN b3.data d ON d.project=p.id
-    LEFT JOIN b3.versions v ON v.project=p.id AND v.snapshot=$2
+      coalesce((SELECT max(number) FROM versions WHERE project=p.id),0) head
+    FROM b1.projects p LEFT JOIN data d ON d.project=p.id
+    LEFT JOIN versions v ON v.project=p.id AND v.snapshot=$2
     WHERE p.id=$1`,
       [project, draft.id, family(sample)],
     )
@@ -116,7 +125,7 @@ async function state(
 async function prior(c: Sql, project: string, operation: string, fingerprint: string) {
   const hit = (
     await c.query<{ fingerprint: string; result: Receipt }>(
-      'SELECT fingerprint,result FROM b3.receipts WHERE project=$1 AND operation=$2',
+      'SELECT fingerprint,result FROM receipts WHERE project=$1 AND operation=$2',
       [project, operation],
     )
   ).rows[0]
@@ -131,10 +140,12 @@ async function save(
   fingerprint: string,
   result: Receipt,
 ) {
-  await c.query(
-    'INSERT INTO b3.receipts(project,operation,fingerprint,result) VALUES($1,$2,$3,$4)',
-    [project, operation, fingerprint, JSON.stringify(result)],
-  )
+  await c.query('INSERT INTO receipts(project,operation,fingerprint,result) VALUES($1,$2,$3,$4)', [
+    project,
+    operation,
+    fingerprint,
+    JSON.stringify(result),
+  ])
   return result
 }
 
@@ -147,6 +158,7 @@ async function promote(
   s: State,
   release: string,
   operation: string,
+  spec?: Contract,
 ) {
   const { p, current } = await lockProject(c, owner, project)
   ensure(!current, 'BUSY', 409)
@@ -194,10 +206,19 @@ async function promote(
   } else {
     stale(p.latest === draft.id)
     if (!s.head)
-      await c.query('INSERT INTO b3.data(project,family) VALUES($1,$2)', [project, s.family])
+      await c.query('INSERT INTO data(project,family) VALUES($1,$2)', [project, s.family])
+  }
+  if (spec) {
+    const previous = (await c.query('SELECT registry FROM data WHERE project=$1', [project]))
+      .rows[0]!
+    const registry = extend(previous.registry, spec)
+    await c.query('UPDATE data SET registry=$1 WHERE project=$2', [
+      JSON.stringify(registry),
+      project,
+    ])
   }
   await c.query(
-    'INSERT INTO b3.versions(project,number,snapshot,restored,release) VALUES($1,$2,$3,$4,$5)',
+    'INSERT INTO versions(project,number,snapshot,restored,release) VALUES($1,$2,$3,$4,$5)',
     [project, number, snapshot, s.version || null, release],
   )
   const event = {
@@ -240,16 +261,17 @@ export class Versions {
       backend instanceof Dynamic
         ? await this.locked(owner, project, (c) => backend.resolve(c, project, draft.candidate))
         : undefined
-    // Only the data policy is shared with the checklist sample.
-    const sample = dynamic ? 'todo1' : reviewed(draft)
-    const release = dynamic?.release ?? approved[sample][0]
-    const runner = dynamic?.runner ?? backend
-    ensure(!(runner instanceof Dynamic), 'BAD_RELEASE')
+    const spec = dynamic?.spec
+    const sample = spec ? 'collection' : dynamic ? 'todo1' : reviewed(draft)
+    const release = dynamic?.release ?? (sample !== 'collection' ? approved[sample][0] : undefined)
+    ensure(release, 'BAD_RELEASE')
     const now = Date.now()
     for (const [key, v] of this.views) if (v.until <= now && !v.busy) this.views.delete(key)
     ensure(record(input))
     if (!Object.keys(input).length) {
-      const asset = await runner.open(sample)
+      const asset = dynamic
+        ? await dynamic.runner.open(sample)
+        : await (backend as Runner).open(sample as Sample)
       const s = await this.locked(owner, project, (c) => state(c, project, draft, sample, release))
       ensure(this.views.size < 512, 'CAPACITY', 429)
       const binding = randomUUID()
@@ -259,7 +281,7 @@ export class Versions {
         draft: draft.id,
         sample,
         state: s,
-        rows: s.records,
+        rows: spec ? projectRows(spec, s.records) : s.records,
         revision: s.revision,
         until: Date.now() + 1800000,
         ready: false,
@@ -281,7 +303,8 @@ export class Versions {
     const { binding, operation, revision } = input
     uuid(binding)
     uuid(operation)
-    const action: Action = promotion ? { type: 'list' } : parseAction(sample, input.action)
+    const raw = promotion ? { type: 'list' } : input.action
+    const action = spec ? command(spec, raw) : parseAction(sample as Sample, raw)
     if (promotion) ensure(input.promote === 'restore' || input.promote === 'adopt')
     const fp = digest(JSON.stringify([owner, draft.id, binding, revision, input.promote, action]))
     const mutation = action.type !== 'list'
@@ -311,12 +334,18 @@ export class Versions {
             ? input.promote === 'restore'
             : input.promote === 'adopt' && s.latest === draft.id),
       )
-    if (action.type === 'add') ensure(view.rows.length < 50, 'CAPACITY', 429)
+    if (spec ? spec.actions[action.type]?.kind === 'add' : action.type === 'add')
+      ensure(view.rows.length < 50, 'CAPACITY', 429)
     view.busy = true
     try {
-      const rows = promotion ? s.records : view.rows
-      const output = await runner.execute(sample, rows, action)
-      const next = verify(sample, rows, action, output)
+      const rows = promotion ? (spec ? projectRows(spec, s.records) : s.records) : view.rows
+      const output = dynamic
+        ? await dynamic.runner.execute(sample, rows, action)
+        : await (backend as Runner).execute(sample as Sample, rows, action as Action)
+      const next = spec
+        ? validate(spec, rows, action, output)
+        : verify(sample as Sample, rows, action as Action, output)
+      const canonical = spec && live(s) && mutation ? mergeRows(s.records, next) : next
       const answer = await this.locked(owner, project, async (c) => {
         if (promotion || mutation) {
           const receipt = await prior(c, project, operation, fp)
@@ -326,14 +355,14 @@ export class Versions {
         stale(view.until > Date.now() && s.head === fresh.head && fresh.revision === s.revision)
         if (promotion) {
           stale(s.latest === fresh.latest)
-          const result = await promote(c, owner, project, draft, s, release, operation)
+          const result = await promote(c, owner, project, draft, s, release, operation, spec)
           return save(c, project, operation, fp, result)
         }
         if (mutation && live(s)) {
           ensure(s.revision < 1000, 'CAPACITY', 429)
           const update = await c.query(
-            'UPDATE b3.data SET records=$1,revision=revision+1 WHERE project=$2 AND revision=$3 RETURNING revision',
-            [JSON.stringify(next), project, s.revision],
+            'UPDATE data SET records=$1,revision=revision+1 WHERE project=$2 AND revision=$3 RETURNING revision',
+            [JSON.stringify(canonical), project, s.revision],
           )
           stale(update.rows.length)
           await save(c, project, operation, fp, { revision: s.revision + 1 })
@@ -345,7 +374,7 @@ export class Versions {
         view.rows = next
         view.revision = answer.revision
         if (live(s)) {
-          s.records = next
+          if (mutation) s.records = canonical
           s.revision = view.revision
         }
       }

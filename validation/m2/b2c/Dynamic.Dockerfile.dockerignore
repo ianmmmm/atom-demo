@@ -3,6 +3,7 @@
 !package-lock.json
 !server/agent/guard.ts
 !server/execution/candidate.ts
+!server/execution/collection.ts
 !server/execution/direct/*
 !validation/m2/a1/client/*
 !validation/m2/a1/shared/*

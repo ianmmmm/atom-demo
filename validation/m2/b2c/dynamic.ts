@@ -3,6 +3,7 @@ import { createServer } from 'node:http'
 import { ensure, Fault, fields, strictJSON } from '../../../server/agent/guard.ts'
 import { candidate } from '../../../server/execution/candidate.ts'
 import { unpack, type Bundle } from '../../../server/execution/direct/artifact.ts'
+import { contract, parseContract, command, exercise } from '../../../server/execution/collection.ts'
 import { compile } from '../../../server/execution/direct/build.ts'
 import { invoke, type Row } from '../../../server/execution/direct/execute.ts'
 import { parseAction, verify, type Action } from './policy.ts'
@@ -13,6 +14,7 @@ ensure(
   'CONFIG',
 )
 const expected = Buffer.from('Bearer ' + token)
+const collections = process.env.B3_COLLECTIONS === 'enabled'
 const boot = randomUUID()
 let busy = false
 
@@ -47,10 +49,21 @@ async function processJob(build: boolean, data: unknown, signal: AbortSignal) {
     ensure(source.inputHash === data.approvedHash, 'STALE')
     const bundle = await compile(source, source.inputHash, signal)
     ensure(!/<\/style/i.test(bundle.css), 'STYLE')
-    await smoke(bundle, signal)
+    if (collections)
+      await exercise(contract(source), (rows, action) =>
+        invoke(bundle, bundle, action, rows, signal),
+      )
+    else await smoke(bundle, signal)
     return { bundle }
   }
-  fields(data, ['bundle', 'inputHash', 'release', 'rows', 'action'])
+  fields(data, [
+    'bundle',
+    'inputHash',
+    'release',
+    'rows',
+    'action',
+    ...(collections ? ['spec'] : []),
+  ])
   const { inputHash, release, rows } = data
   ensure(
     typeof inputHash === 'string' &&
@@ -62,7 +75,9 @@ async function processJob(build: boolean, data: unknown, signal: AbortSignal) {
   const output = await invoke(
     bundle,
     { inputHash, release },
-    parseAction('todo1', data.action),
+    collections
+      ? command(parseContract(data.spec), data.action)
+      : parseAction('todo1', data.action),
     rows,
     signal,
   )

@@ -11,6 +11,7 @@ import type { End } from './tools.ts'
 export type ProjectBase = { profile: Profile; candidate: Candidate; materials: readonly Material[] }
 type BuildResult = { ok: true } | { ok: false; diagnostic: string }
 export type ProjectOptions = {
+  collections?: boolean
   base?: ProjectBase
   build?: (candidate: Candidate, signal: AbortSignal) => Promise<BuildResult>
 }
@@ -18,6 +19,13 @@ const buildInstructions = [
   '本次仅开放 atom-react-node-v1，适合清单类应用，其他业务用 unsupported(scope)。check_project 会在静态检查后申请人工审核、远端构建、验证 Node 接口。失败时根据诊断修复，再重新检查。只有 ok 为 true 才能申请 draft。',
   '严格 TypeScript。共享类型 Row={id:string,title:string,done:boolean} 和 Action={type:"list"}|{type:"add",title:string}|{type:"toggle",id:string}，放在 shared/types.ts。仅支持这三种动作。server/api.ts 导入 import type {Store} from "@atom/server"。默认导出 async function api(action:Action,store:Store<Row>):Promise<Row[]>，add 追加 title 和 done:false，toggle 按 id 反转 done，均 await 后返回 store.list() 原始全量，禁止排序或修改其他字段。',
   'client/App.tsx 默认导出 function App({call}:{call:(a:Action)=>Promise<Row[]>})。挂载用 useEffect 发起 list，所有操作等待返回后刷新，处理错误和忙碌，输入最多 100 字，最多 50 条。只能用 React hooks、普通 JSX 和本地 CSS，不使用浏览器存储、外部库、网络或全局 DOM。源码简洁，单文件尽量少于 5000 字节。增量时先 read_project 读取要改的文件，保留未改文件。',
+].join('\n')
+const collectionInstructions = [
+  '仅 atom-react-node-v1 单集合应用，模型自主定义字段、动作、组件与 Node 业务逻辑。多表、删除、破坏性迁移用 unsupported(scope)。严格 TypeScript。check_project 包括审核、编译和 Node 示例验证，SCHEMA 表示数据声明不合法，EXAMPLE_动作名表示业务示例未通过。按诊断修复，通过后才申请 draft。',
+  '必须生成 shared/contract.ts，内容只能是 export default 加标准 JSON（双引号，无注释、无 as const）。格式例子：export default {"defaults":{"title":"","score":0},"actions":{"create":{"kind":"add","args":{"title":"A","score":2},"expect":{"title":"A","score":2}},"reward":{"kind":"patch","args":{},"expect":{"score":3}}}}。字段和动作按用户需求设计，不照搬示例。',
+  'defaults 是所有业务字段的默认值，不含平台 id。字段及动作名小写字母开头，最长32，仅英数字下划线，禁用 id/type/list。最多10字段，只允许短文本(至多120字符，无控制字符)、安全整数和布尔。最多6个动作，恰好一个 add。每个 args 是一组示例参数，决定实际参数的键和类型，不含 type、id。add 的 expect 是新增记录所有业务字段，patch 的 expect 只列出允许改动的字段及预期新值。每个 patch 的示例独立作用于 add 示例产生的同一初始记录，不能依赖前一个 patch 的结果。增量必须保留所有已定义字段、默认值和动作，增加字段时为原 add 示例补充新字段的 expect。',
+  'shared/types.ts 定义 Row 和 Action 联合类型。调用格式为 {type:"list"}、{type:"动作名",...args}，patch 再加 id:string。参数平铺。server/api.ts 必须 import type {Store} from "@atom/server"，默认导出 async function api(action:Action,store:Store<Row>):Promise<Row[]>，按需 await store.add(不含id的完整记录) 或 await store.patch(action.id,只含变更字段的对象)，最后 return store.list() 原序全量。校验输入、处理错误，勿修改其他记录。',
+  'client/App.tsx 默认导出 function App({call}:{call:(a:Action)=>Promise<Row[]>})，挂载 useEffect 调用 list，等待操作完成后更新状态，处理忙碌和错误，最多50条。使用 React hooks 和本地 CSS，不使用浏览器存储、外部库、网络或全局 DOM。每文件尽量少于 4000 字节。增量先用 read_project target=tree 一次读取现有小工程全部源码，按需修改。',
 ].join('\n')
 export type ProjectResult = ReturnType<ProjectDraft['finish']>
 type Args = Record<string, unknown>
@@ -151,6 +159,7 @@ function fragment(source: string, startLine: unknown, endLine: unknown): Args {
 /** One project mode per trusted Run. All reads and edits are scoped to that run's snapshots. */
 export class ProjectTools {
   readonly protocol
+  private readonly collections: boolean
   private readonly build?: ProjectOptions['build']
   private evidence?: BuildResult & { ref: string }
   private draft?: ProjectDraft
@@ -179,9 +188,12 @@ export class ProjectTools {
         materials: requirementSnapshot(options.base.materials),
       }
     }
+    this.collections = !!options.collections
     this.build = options.build
     this.protocol = {
-      instructions: this.build ? instructions + '\n' + buildInstructions : instructions,
+      instructions: this.build
+        ? instructions + '\n' + (this.collections ? collectionInstructions : buildInstructions)
+        : instructions,
       definitions,
       parseToolCall,
       materials: this.base?.materials,
@@ -274,7 +286,13 @@ export class ProjectTools {
         return result({ profile: this.profile, ...profiles[this.profile!] })
       }
       ensure(typeof ref === 'string', 'STALE_REF')
-      return result({ ref, files: tree(this.draft!.read(ref)) })
+      const snapshot = this.draft!.read(ref)
+      const include = this.collections && Buffer.byteLength(JSON.stringify(snapshot.files)) <= 20000
+      return result({
+        ref,
+        files: include ? snapshot.files : tree(snapshot),
+        ...(this.collections ? { sourcesIncluded: include } : {}),
+      })
     }
     ensure(typeof ref === 'string' && typeof path === 'string', 'INVALID_ARGUMENTS')
     const file = this.draft!.read(ref).files.find((f) => f.path === path)

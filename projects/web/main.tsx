@@ -159,6 +159,8 @@ function Message({
 }
 
 function welcome(session: Session) {
+  if (session.collections)
+    return '创建一个单集合应用，字段和操作由模型设计。提交后需操作员接入模型并审核源码。请使用测试数据。'
   if (session.dynamic)
     return '用 React 和 Node.js 创建清单应用。提交后需操作员在 15 分钟内接入模型并审核源码。请只使用测试数据。'
   if (session.versions) return '选择示例，试用后采用。你可以继续修改，也可以恢复历史版本。'
@@ -357,24 +359,30 @@ function Workspace({ session, id }: { session: Session; id: string }) {
       for (const c of card.changes) modified.set(c.path, !modified.get(c.path))
   }
   const counted = modified.get('client/App.tsx')
-  const suggestions = session.dynamic
+  const suggestions = session.collections
     ? [
         latest
-          ? '保留现有添加、勾选和未完成筛选。在进度条旁显示完成百分比，增加「已完成」筛选，保留现有数据和样式。'
-          : '使用 React + TypeScript + Node.js 做一个周末心愿清单，支持添加心愿、勾选完成和筛选未完成。用简洁的暖色卡片和余量统计。',
+          ? '保留商品和全部原有功能，为商品新增可编辑的货架位置字段，默认值为空字符串，每行都可修改并保存。'
+          : '使用 React + TypeScript + Node.js 开发小型库存台账，可以录入商品名称和初始数量，每行都有入库加一和出库减一，库存不能为负。显示库存总量。请用简洁的浅色界面。',
       ]
-    : session.preview
-      ? latest
-        ? [title === createBook ? bookRevisions[counted ? 1 : 0] : revisions[counted ? 2 : 0]]
-        : [createTodo, createBook]
-      : sample
+    : session.dynamic
+      ? [
+          latest
+            ? '保留现有添加、勾选和未完成筛选。在进度条旁显示完成百分比，增加「已完成」筛选，保留现有数据和样式。'
+            : '使用 React + TypeScript + Node.js 做一个周末心愿清单，支持添加心愿、勾选完成和筛选未完成。用简洁的暖色卡片和余量统计。',
+        ]
+      : session.preview
         ? latest
-          ? [
-              revisions[modified.get('client/App.tsx') ? 2 : 0]!,
-              revisions[modified.get('client/app.css') ? 3 : 1]!,
-            ]
-          : [createTodo]
-        : []
+          ? [title === createBook ? bookRevisions[counted ? 1 : 0] : revisions[counted ? 2 : 0]]
+          : [createTodo, createBook]
+        : sample
+          ? latest
+            ? [
+                revisions[modified.get('client/App.tsx') ? 2 : 0]!,
+                revisions[modified.get('client/app.css') ? 3 : 1]!,
+              ]
+            : [createTodo]
+          : []
   const disabled = !session.generation || posting || loading || !!offline || !!unknown
   const composer = (
     <div className="compose">

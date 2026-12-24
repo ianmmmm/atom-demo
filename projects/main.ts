@@ -21,9 +21,15 @@ async function start(): Promise<void> {
     'CONFIG',
   )
   const preview = env.B2_PREVIEW === 'reviewed'
+  const collections = env.B3_COLLECTIONS === 'enabled'
+  if (collections) ensure(env.B3_DYNAMIC === 'enabled', 'CONFIG')
   const dynamic =
     env.B3_DYNAMIC === 'enabled'
-      ? new Dynamic(env.OPERATOR_DIGEST ?? '', connect(env.RUNNER_HOST, env.RUNNER_TOKEN))
+      ? new Dynamic(
+          env.OPERATOR_DIGEST ?? '',
+          connect(env.RUNNER_HOST, env.RUNNER_TOKEN),
+          collections,
+        )
       : undefined
   if (dynamic)
     ensure(env.B3_VERSIONS === 'enabled' && !env.B1_GENERATION && !env.CD_API_KEY, 'CONFIG')
@@ -47,12 +53,22 @@ async function start(): Promise<void> {
     if (versions)
       await pool.query(
         readFileSync(
-          new URL(dynamic ? './artifacts.sql' : './versions.sql', import.meta.url),
+          new URL(
+            collections ? './collections.sql' : dynamic ? './artifacts.sql' : './versions.sql',
+            import.meta.url,
+          ),
           'utf8',
         ),
       )
     const store = new ProjectStore(
-      postgres(pool, versions ? 'versions' : restricted || env.B1_BOOTSTRAP === 'existing'),
+      postgres(
+        pool,
+        collections
+          ? 'collections'
+          : versions
+            ? 'versions'
+            : restricted || env.B1_BOOTSTRAP === 'existing',
+      ),
     )
     const app = createProjectApi(
       host,

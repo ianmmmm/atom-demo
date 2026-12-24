@@ -73,8 +73,16 @@ export class ProjectService {
             },
             {
               base,
+              collections: this.dynamic?.collections,
               build: this.dynamic
-                ? (source, signal) => this.dynamic!.build(pending.id, source, signal)
+                ? async (source, signal) =>
+                    this.dynamic!.build(
+                      pending.id,
+                      source,
+                      signal,
+                      base?.candidate,
+                      this.dynamic!.collections ? await this.store.registry(owner, pending.id) : {},
+                    )
                 : undefined,
             },
           )

@@ -6,8 +6,12 @@ import { ensure, Fault, record, strictJSON } from '../../server/agent/guard.ts'
 import { envelope } from '../../server/agent/model.ts'
 import { candidate } from '../../server/execution/candidate.ts'
 
-const origin = 'https://atom-b32-studio.onrender.com'
-const operator = readFileSync('.env.b3-operator', 'utf8').trim()
+const collections = process.argv[4] === '--collections'
+const prefix = collections ? '.env.b33-' : '.env.b3-'
+const origin = collections
+  ? 'https://atom-b33-studio.onrender.com'
+  : 'https://atom-b32-studio.onrender.com'
+const operator = readFileSync(prefix + 'operator', 'utf8').trim()
 const [run, goal] = process.argv.slice(2)
 const provider = cloudTrial().model
 
@@ -15,7 +19,7 @@ const provider = cloudTrial().model
 function reserve(id: string) {
   for (let n = 1; n <= 16; n++) {
     try {
-      writeFileSync('.env.b3-call-' + n, JSON.stringify({ run, id, at: new Date() }), {
+      writeFileSync(prefix + 'call-' + n, JSON.stringify({ run, id, at: new Date() }), {
         flag: 'wx',
         mode: 0o600,
       })

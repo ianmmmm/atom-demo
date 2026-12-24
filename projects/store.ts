@@ -242,6 +242,18 @@ export class ProjectStore {
     })
   }
 
+  /** Fetch field metadata only for an active run. Business records never enter agent context. */
+  async registry(owner: string, id: string) {
+    return this.transaction(owner, async (c) => {
+      const row = await findRun(c, owner, id)
+      const { current } = await lockProject(c, owner, row.project)
+      ensure(current?.id === id && current.state === 'running', 'REVOKED')
+      return (
+        (await c.query('SELECT registry FROM b33.data WHERE project=$1', [row.project])).rows[0]
+          ?.registry ?? {}
+      )
+    })
+  }
   /** Check ownership and active lease again before each paid provider turn. */
   async permitted(owner: string, id: string) {
     return this.transaction(owner, async (c) => {

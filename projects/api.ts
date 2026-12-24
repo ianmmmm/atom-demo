@@ -103,7 +103,9 @@ export function createProjectApi(
       csrf: csrf(token),
       generation: service.enabled,
       sample: service.mode === 'sample',
-      ...(service.dynamic ? { dynamic: true } : {}),
+      ...(service.dynamic
+        ? { dynamic: true, ...(service.dynamic.collections ? { collections: true } : {}) }
+        : {}),
     }
   })
   app.get('/api/b1/projects', async (req) => store.list(owner(req)))
