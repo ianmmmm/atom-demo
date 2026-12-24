@@ -14,7 +14,7 @@ FROM node:22.24.0-bookworm-slim AS gateway
 WORKDIR /app
 COPY validation/m2/a3/package*.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
-COPY validation/m2/a3/*.ts validation/m2/a3/tsconfig.json ./
+COPY validation/m2/a3/*.ts validation/m2/a3/tsconfig.json validation/m2/a3/manifest.json ./
 RUN node_modules/.bin/tsc && npm test && npm prune --omit=dev --ignore-scripts --no-audit --no-fund
 
 FROM node:22.24.0-bookworm-slim
