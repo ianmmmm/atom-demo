@@ -105,7 +105,8 @@ async function validate(
       child.kill('SIGKILL')
     }
     const cancel = () => stop('CANCELLED')
-    const timer = setTimeout(() => stop('PARSER_TIMEOUT'), 8000)
+    // The shared Render CPU needs a longer cold start. Run cancellation still wins.
+    const timer = setTimeout(() => stop('PARSER_TIMEOUT'), dev ? 8000 : 30000)
     signal?.addEventListener('abort', cancel, { once: true })
     child.once('error', () => stop('PARSER_FAILED'))
     child.once('message', (data: Reply) => {
