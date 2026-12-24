@@ -44,8 +44,8 @@ export async function invoke(
       '--max-old-space-size=48',
       '--permission',
       '--allow-fs-read=' + worker,
-      '--allow-fs-read=/proc/net/dev',
       worker,
+      process.env.PORT ?? '10000',
     ],
     { input, cwd: '/tmp', timeout: 8000, maxBytes: 128 * 1024, signal, failure: 'RUNTIME' },
   )

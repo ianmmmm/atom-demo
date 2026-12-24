@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { networkInterfaces } from 'node:os'
+import { createConnection } from 'node:net'
 
 // These checks run before importing any application. The parent never accepts an unconfined fallback.
 if (process.pid !== 1) process.exit(31)
@@ -12,12 +13,23 @@ if (
   process.exit(33)
 let stage = 34
 try {
-  const interfaces = readFileSync('/proc/net/dev', 'utf8')
-    .split('\n')
-    .slice(2)
-    .filter((l) => l.trim())
-    .map((l) => l.split(':')[0].trim())
-  if (interfaces.length !== 1 || interfaces[0] !== 'lo') process.exit(35)
+  // Interface names include inactive kernel devices. Inspect assigned addresses instead.
+  const assigned = Object.values(networkInterfaces()).flat()
+  if (assigned.some((a) => !a.internal)) process.exit(35)
+  stage = 39
+  const inaccessible = await new Promise((resolve) => {
+    const socket = createConnection({ host: '127.0.0.1', port: Number(process.argv[2]) })
+    function finish(denied) {
+      socket.destroy()
+      resolve(denied)
+    }
+    socket.setTimeout(900, () => finish(false))
+    socket.once('connect', () => finish(false))
+    socket.once('error', (e) =>
+      finish(['ENETUNREACH', 'EHOSTUNREACH', 'EADDRNOTAVAIL', 'ECONNREFUSED'].includes(e.code)),
+    )
+  })
+  if (!inaccessible) process.exit(39)
   stage = 36
   const chunks = []
   for await (const data of process.stdin) chunks.push(data)

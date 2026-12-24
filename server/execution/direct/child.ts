@@ -39,6 +39,7 @@ export function child(executable: string, args: string[], opts: Options): Promis
       36: 'PROTOCOL',
       37: 'IMPORT',
       38: 'ACTION',
+      39: 'PARENT_REACHABLE',
     }
     let startup = 'STARTUP'
     function stop(code: string) {
