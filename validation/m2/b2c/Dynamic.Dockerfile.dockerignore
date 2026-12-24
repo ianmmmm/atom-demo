@@ -1,0 +1,15 @@
+**
+!package.json
+!package-lock.json
+!server/agent/guard.ts
+!server/execution/candidate.ts
+!server/execution/direct/*
+!validation/m2/a1/client/*
+!validation/m2/a1/shared/*
+!validation/m2/a1/server/*
+!validation/m2/a1/template.d.ts
+!validation/m2/a2/builder.mjs
+!validation/m2/b2c/*
+**/.env*
+**/*.key
+**/*.pem

@@ -94,6 +94,7 @@ export class Run {
   private phase: Phase = 'ready'
   private turns = 0
   private deadline: number
+  private readonly reviewedBuild: boolean
   private timer?: NodeJS.Timeout
   private controller?: AbortController
   private settleCharge?: ReturnType<Budget['reserve']>
@@ -123,8 +124,9 @@ export class Run {
     if (project) this.project = new ProjectTools(this.id, this.input, project)
     else this.tools = new Toolbox(!input.clarification, !!input.demo)
     this.started = engine.now()
-    this.deadline = this.started + 180000
-    this.maxTurns = Math.min(6, 8 - task.used)
+    this.reviewedBuild = !!project?.build
+    this.deadline = this.started + (this.reviewedBuild ? 900000 : 180000)
+    this.maxTurns = Math.min(this.reviewedBuild ? 8 : 6, 8 - task.used)
   }
   get ended() {
     return this.phase === 'ended'
@@ -152,7 +154,9 @@ export class Run {
   private enter(phase: Phase) {
     clearTimeout(this.timer)
     this.phase = phase
-    this.deadline = Math.min(this.started + 180000, this.engine.now() + remainingTime[phase])
+    this.deadline = this.reviewedBuild
+      ? this.started + 900000
+      : Math.min(this.started + 180000, this.engine.now() + remainingTime[phase])
     if (phase !== 'ended') {
       this.timer = setTimeout(
         () => this.end({ reason: 'expired' }),
@@ -265,7 +269,7 @@ export class Run {
       }
       const left = Math.min(
         this.maxTurns - this.turns,
-        this.engine.budget.remaining(this.owner, this.engine.now()),
+        this.engine.budget.remaining(this.owner, this.engine.now(), this.reviewedBuild),
       )
       if (left <= 0) return this.end({ reason: 'exhausted' })
       const state = project?.state(left) ?? this.tools!.state(left)

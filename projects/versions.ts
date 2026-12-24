@@ -1,3 +1,4 @@
+import { Dynamic } from './dynamic.ts'
 import { randomUUID } from 'node:crypto'
 import { digest, ensure, fields, record, Fault } from '../server/agent/guard.ts'
 import { compareFiles } from '../server/agent/drafts.ts'
@@ -85,7 +86,13 @@ const live = (s: State) => s.head > 0 && s.version === s.head
 const stale = (ok: unknown) => ensure(ok, 'STALE_PREVIEW', 409)
 
 /** Resolve the current version and data under the project lock. No network calls while locked. */
-async function state(c: Sql, project: string, draft: Draft, sample: Sample): Promise<State> {
+async function state(
+  c: Sql,
+  project: string,
+  draft: Draft,
+  sample: Sample,
+  release: string,
+): Promise<State> {
   const row = (
     await c.query<State & { release: string | null }>(
       `
@@ -99,7 +106,7 @@ async function state(c: Sql, project: string, draft: Draft, sample: Sample): Pro
     )
   ).rows[0]!
   ensure(
-    row.family === family(sample) && (!row.version || row.release === approved[sample][0]),
+    row.family === family(sample) && (!row.version || row.release === release),
     'BAD_RELEASE',
     409,
   )
@@ -138,7 +145,7 @@ async function promote(
   project: string,
   draft: Draft,
   s: State,
-  sample: Sample,
+  release: string,
   operation: string,
 ) {
   const { p, current } = await lockProject(c, owner, project)
@@ -191,7 +198,7 @@ async function promote(
   }
   await c.query(
     'INSERT INTO b3.versions(project,number,snapshot,restored,release) VALUES($1,$2,$3,$4,$5)',
-    [project, number, snapshot, s.version || null, approved[sample][0]],
+    [project, number, snapshot, s.version || null, release],
   )
   const event = {
     kind: 'result',
@@ -219,7 +226,7 @@ export class Versions {
   private views = new Map<string, View>()
   constructor(
     private store: ProjectStore,
-    private runner: Runner,
+    private runner: Runner | Dynamic,
   ) {}
   private locked<T>(owner: string, project: string, work: (c: Sql) => Promise<T>) {
     return this.store.transaction(owner, async (c) => {
@@ -228,13 +235,22 @@ export class Versions {
     })
   }
   async request(owner: string, project: string, draft: Draft, input: unknown) {
-    const sample = reviewed(draft)
+    const backend = this.runner
+    const dynamic =
+      backend instanceof Dynamic
+        ? await this.locked(owner, project, (c) => backend.resolve(c, project, draft.candidate))
+        : undefined
+    // Only the data policy is shared with the checklist sample.
+    const sample = dynamic ? 'todo1' : reviewed(draft)
+    const release = dynamic?.release ?? approved[sample][0]
+    const runner = dynamic?.runner ?? backend
+    ensure(!(runner instanceof Dynamic), 'BAD_RELEASE')
     const now = Date.now()
     for (const [key, v] of this.views) if (v.until <= now && !v.busy) this.views.delete(key)
     ensure(record(input))
     if (!Object.keys(input).length) {
-      const asset = await this.runner.open(sample)
-      const s = await this.locked(owner, project, (c) => state(c, project, draft, sample))
+      const asset = await runner.open(sample)
+      const s = await this.locked(owner, project, (c) => state(c, project, draft, sample, release))
       ensure(this.views.size < 512, 'CAPACITY', 429)
       const binding = randomUUID()
       this.views.set(binding, {
@@ -298,18 +314,18 @@ export class Versions {
     view.busy = true
     try {
       const rows = promotion ? s.records : view.rows
-      const output = await this.runner.execute(sample, rows, action)
+      const output = await runner.execute(sample, rows, action)
       const next = verify(sample, rows, action, output)
       const answer = await this.locked(owner, project, async (c) => {
         if (promotion || mutation) {
           const receipt = await prior(c, project, operation, fp)
           if (receipt) return { ...receipt, replayed: true }
         }
-        const fresh = await state(c, project, draft, sample)
+        const fresh = await state(c, project, draft, sample, release)
         stale(view.until > Date.now() && s.head === fresh.head && fresh.revision === s.revision)
         if (promotion) {
           stale(s.latest === fresh.latest)
-          const result = await promote(c, owner, project, draft, s, sample, operation)
+          const result = await promote(c, owner, project, draft, s, release, operation)
           return save(c, project, operation, fp, result)
         }
         if (mutation && live(s)) {

@@ -1,0 +1,49 @@
+services:
+  - type: web
+    name: atom-b32-runner
+    runtime: docker
+    branch: b3-dynamic
+    dockerfilePath: ./validation/m2/b2c/Dynamic.Dockerfile
+    dockerContext: .
+    region: oregon
+    plan: free
+    autoDeployTrigger: "off"
+    healthCheckPath: /healthz
+    envVars:
+      - key: RUNNER_TOKEN
+        generateValue: true
+  - type: web
+    name: atom-b32-studio
+    runtime: docker
+    branch: b3-dynamic
+    dockerfilePath: ./projects/Dockerfile
+    dockerContext: .
+    region: oregon
+    plan: free
+    autoDeployTrigger: "off"
+    healthCheckPath: /healthz
+    envVars:
+      - key: PROJECT_DATABASE_URL
+        fromDatabase:
+          name: atom-a0p-data
+          property: connectionString
+      - key: B1_BOOTSTRAP
+        value: existing
+      - key: B3_DYNAMIC
+        value: enabled
+      - key: B2_PREVIEW
+        value: reviewed
+      - key: B3_VERSIONS
+        value: enabled
+      - key: RUNNER_HOST
+        fromService:
+          type: web
+          name: atom-b32-runner
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
+      - key: RUNNER_TOKEN
+        fromService:
+          type: web
+          name: atom-b32-runner
+          envVarKey: RUNNER_TOKEN
+      - key: OPERATOR_DIGEST
+        value: "b44257f1ff1bfc37e2f5b7a026fb17af822b742bd0167388c42d260393137f8a"

@@ -4,6 +4,8 @@ import type { Input } from '../server/agent/context.ts'
 import type { Run, Task } from '../server/agent/runtime.ts'
 import type { ProjectBase } from '../server/agent/project-tools.ts'
 import type { Database, Sql } from './db.ts'
+import { persistBundle } from './dynamic.ts'
+import type { Bundle } from '../server/execution/direct/artifact.ts'
 import { loadSnapshot, saveSnapshot, type Baseline } from './snapshots.ts'
 import { parseSubmission, uuid } from './submission.ts'
 
@@ -121,7 +123,7 @@ export class ProjectStore {
   }
 
   /** Register a new request or return its original receipt before considering the current revision. */
-  async accept(owner: string, body: unknown, prepare: Prepare) {
+  async accept(owner: string, body: unknown, prepare: Prepare, reviewed = false) {
     const cmd = parseSubmission(body)
     return this.transaction(owner, async (c) => {
       const previous = await byRequest(c, owner, cmd.requestId)
@@ -220,6 +222,11 @@ export class ProjectStore {
           ],
         )
       ).rows[0]!
+      if (reviewed)
+        await c.query(
+          "UPDATE b1.runs SET deadline=clock_timestamp()+interval '15 minutes' WHERE id=$1",
+          [run.id],
+        )
       await append(
         c,
         r,
@@ -245,7 +252,12 @@ export class ProjectStore {
   }
 
   /** Atomically persist only a completed internal Run. A cancelled or superseded run has no write authority. */
-  async complete(owner: string, run: Run, origin?: 'sample' | 'cloud') {
+  async complete(
+    owner: string,
+    run: Run,
+    origin?: 'sample' | 'cloud',
+    reviewed?: { bundle: Bundle | undefined },
+  ) {
     const status = run.status()
     ensure(run.ended && 'reason' in status, 'NOT_ENDED')
     return this.transaction(owner, async (c) => {
@@ -266,6 +278,8 @@ export class ProjectStore {
       if (status.reason === 'draft_requested') {
         ensure(run.projectDraft, 'MISSING_RESULT')
         snapshot = await saveSnapshot(c, current, run.projectDraft)
+        if (reviewed)
+          await persistBundle(c, row.project, run.projectDraft.candidate.inputHash, reviewed.bundle)
         state = 'saved'
       } else if (answer) {
         ensure(!sensitive(answer.message), 'CREDENTIAL')
@@ -290,6 +304,7 @@ export class ProjectStore {
           .map((e) => ({ turn: e.turn, issue: e.issue })),
         state,
         turns: status.turns,
+        ...(reviewed && snapshot ? { built: true } : {}),
         tools,
         snapshot,
         message: answer?.message,

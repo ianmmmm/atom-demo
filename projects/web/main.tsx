@@ -97,7 +97,9 @@ function Message({
         {p.version
           ? p.message
           : card
-            ? '已保存草稿，静态检查通过。'
+            ? p.built
+              ? '已通过云端构建和 Node.js 接口验证，草稿可试用。'
+              : '已保存草稿，静态检查通过。'
             : (p.message ?? outcomes[p.state!] ?? '任务结束')}
         {p.state === 'failed' && <small> · {failures[p.reason!] ?? p.reason} 未保存新草稿。</small>}
       </p>
@@ -116,7 +118,9 @@ function Message({
               return (
                 <li key={turn}>
                   {tool
-                    ? (tools[tool] ?? tool)
+                    ? p.built && tool === 'check_project'
+                      ? '检查源码与云端构建'
+                      : (tools[tool] ?? tool)
                     : correction
                       ? '请求模型纠正输出 · ' + correction.issue
                       : '未完成工具调用'}
@@ -156,6 +160,8 @@ function Message({
 
 function welcome(session: Session) {
   if (session.versions) return '选择示例，试用后采用。你可以继续修改，也可以恢复历史版本。'
+  if (session.dynamic)
+    return '用 React 和 Node.js 创建清单应用。提交后需要本机操作员接入模型并审核源码，15 分钟内有效。请只使用测试数据。'
   if (session.preview) return '选择待办或书单，试用第一版，再通过对话添加统计。'
   if (!session.generation) return '生成暂未开放，可从最近项目查看已保存的源码。'
   return session.sample
@@ -351,18 +357,24 @@ function Workspace({ session, id }: { session: Session; id: string }) {
       for (const c of card.changes) modified.set(c.path, !modified.get(c.path))
   }
   const counted = modified.get('client/App.tsx')
-  const suggestions = session.preview
-    ? latest
-      ? [title === createBook ? bookRevisions[counted ? 1 : 0] : revisions[counted ? 2 : 0]]
-      : [createTodo, createBook]
-    : sample
+  const suggestions = session.dynamic
+    ? [
+        latest
+          ? '保留添加、勾选和筛选，只在标题下新增完成百分比进度条，保留现有数据。'
+          : '使用 React + TypeScript + Node.js 做一个周末心愿清单，支持添加心愿、勾选完成和筛选未完成。用简洁的暖色卡片和余量统计。',
+      ]
+    : session.preview
       ? latest
-        ? [
-            revisions[modified.get('client/App.tsx') ? 2 : 0]!,
-            revisions[modified.get('client/app.css') ? 3 : 1]!,
-          ]
-        : [createTodo]
-      : []
+        ? [title === createBook ? bookRevisions[counted ? 1 : 0] : revisions[counted ? 2 : 0]]
+        : [createTodo, createBook]
+      : sample
+        ? latest
+          ? [
+              revisions[modified.get('client/App.tsx') ? 2 : 0]!,
+              revisions[modified.get('client/app.css') ? 3 : 1]!,
+            ]
+          : [createTodo]
+        : []
   const disabled = !session.generation || posting || loading || !!offline || !!unknown
   const composer = (
     <div className="compose">
@@ -426,7 +438,9 @@ function Workspace({ session, id }: { session: Session; id: string }) {
                   : sample
                     ? '固定样本 · 不调用模型'
                     : session.generation
-                      ? '云端模型 · 发送可能计费'
+                      ? session.dynamic
+                        ? '需操作员接入 · 提交不自动计费'
+                        : '云端模型 · 发送可能计费'
                       : '当前仅可查看草稿'}
           </small>
           {waiting && (
@@ -480,7 +494,9 @@ function Workspace({ session, id }: { session: Session; id: string }) {
             <p>{welcome(session)}</p>
             {session.generation && composer}
             <p className="hint">
-              对话与源码保存在云端，仅当前浏览器可访问。
+              {session.dynamic
+                ? '对话和源码存于云端，操作员可审核本次任务。'
+                : '对话与源码保存在云端，仅当前浏览器可访问。'}
               {session.preview
                 ? session.versions
                   ? '采用后正式数据保存到云端，试用改动不会带入。'
@@ -552,7 +568,17 @@ function Workspace({ session, id }: { session: Session; id: string }) {
                 {active && !waiting && (
                   <div role="status" className="working">
                     <Logo />
-                    {sample ? '正在处理样本…' : 'Agent 正在处理…'}
+                    {session.dynamic ? (
+                      <span style={{ overflowWrap: 'anywhere' }}>
+                        任务进行中，需操作员接入并审核
+                        <br />
+                        <code>{active.runId}</code>
+                      </span>
+                    ) : sample ? (
+                      '正在处理样本…'
+                    ) : (
+                      'Agent 正在处理…'
+                    )}
                   </div>
                 )}
               </div>
@@ -592,7 +618,11 @@ function Workspace({ session, id }: { session: Session; id: string }) {
                 <div className="empty">
                   <Icon name="code" />
                   <strong>{active && !waiting ? '正在准备草稿' : '暂无草稿'}</strong>
-                  <p>静态检查通过后，这里会显示工程文件。</p>
+                  <p>
+                    {session.dynamic
+                      ? '审核、构建和接口验证通过后可试用。'
+                      : '静态检查通过后，这里会显示工程文件。'}
+                  </p>
                 </div>
               )}
             </section>

@@ -9,6 +9,13 @@ type Options = {
   signal: AbortSignal
   failure: string
 }
+/** Strip source excerpts, absolute paths and free-form compiler messages. */
+export function typeLocations(stdout: string): string {
+  const matches = stdout.match(
+    /^(?:client|shared|server)\/[A-Za-z0-9_./-]+\.tsx?\(\d+,\d+\): error TS\d+/gm,
+  )
+  return matches?.slice(0, 4).join(', ').slice(0, 400) ?? ''
+}
 /** Start one fixed command in a separate process group. Settle only after its pipes have closed. */
 export function child(executable: string, args: string[], opts: Options): Promise<string> {
   const { cwd, input, timeout, maxBytes, signal, failure } = opts
@@ -76,6 +83,10 @@ export function child(executable: string, args: string[], opts: Options): Promis
       clearTimeout(timer)
       signal.removeEventListener('abort', abort)
       const detail = failure === 'RUNTIME' ? 'RUNTIME_' + (failures[code ?? 0] ?? startup) : failure
+      if (!problem && code !== 0 && failure === 'TYPECHECK')
+        return reject(
+          new Fault('TYPECHECK ' + typeLocations(Buffer.concat(chunks).toString('utf8')), 422),
+        )
       if (problem || code !== 0) reject(new Fault(problem ?? detail, 503))
       else resolve(Buffer.concat(chunks).toString('utf8'))
     })

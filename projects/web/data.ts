@@ -34,6 +34,7 @@ export type Entry = {
     version?: number
     target?: string
     restored?: number
+    built?: boolean
     turns?: number
     origin?: 'sample' | 'cloud' | 'platform'
     elapsedMs?: number
@@ -46,6 +47,7 @@ export type Session = {
   csrf: string
   generation: boolean
   sample: boolean
+  dynamic?: boolean
   preview?: boolean
   versions?: boolean
 }

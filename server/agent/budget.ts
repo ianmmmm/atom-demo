@@ -28,9 +28,9 @@ export class Budget {
     return this.blocked
   }
   /** Report the tightest remaining call allowance before assembly and again at reservation. */
-  remaining(owner: string, now: number) {
+  remaining(owner: string, now: number, reviewedBuild = false) {
     // The personal workspace authorizes each submission. Run and Task limits still apply.
-    if (this.limits === 'user-controlled') return 6
+    if (this.limits === 'user-controlled') return reviewedBuild ? 8 : 6
     if (this.blocked) return 0
     const day = this.dates.get(new Date(now).toISOString().slice(0, 10)) ?? 0
     const recent = (this.sessions.get(owner) ?? []).filter((t) => t > now - 600000).length

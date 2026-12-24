@@ -4,12 +4,21 @@ import { requirementSnapshot, type Input, type Material } from './context.ts'
 import { ProjectDraft } from './drafts.ts'
 import { digest, displayMessage, ensure, record, sensitive, strictJSON, text } from './guard.ts'
 import type { Call } from './model.ts'
-import { assertProfile, profileIds, profiles, type Profile } from './profiles.ts'
+import { fullStack, assertProfile, profileIds, profiles, type Profile } from './profiles.ts'
 import { stackAnswer, stackOptions } from './stack-intent.ts'
 import type { End } from './tools.ts'
 
 export type ProjectBase = { profile: Profile; candidate: Candidate; materials: readonly Material[] }
-export type ProjectOptions = { base?: ProjectBase }
+type BuildResult = { ok: true } | { ok: false; diagnostic: string }
+export type ProjectOptions = {
+  base?: ProjectBase
+  build?: (candidate: Candidate, signal: AbortSignal) => Promise<BuildResult>
+}
+const buildInstructions = [
+  '本次仅开放 atom-react-node-v1，适合清单类应用，其他业务用 unsupported(scope)。check_project 会在静态检查后申请人工审核、远端构建、验证 Node 接口。失败时根据诊断修复，再重新检查。只有 ok 为 true 才能申请 draft。',
+  '严格 TypeScript。共享类型 Row={id:string,title:string,done:boolean} 和 Action={type:"list"}|{type:"add",title:string}|{type:"toggle",id:string}，放在 shared/types.ts。仅支持这三种动作。server/api.ts 导入 import type {Store} from "@atom/server"。默认导出 async function api(action:Action,store:Store<Row>):Promise<Row[]>，add 追加 title 和 done:false，toggle 按 id 反转 done，均 await 后返回 store.list() 原始全量，禁止排序或修改其他字段。',
+  'client/App.tsx 默认导出 function App({call}:{call:(a:Action)=>Promise<Row[]>})。挂载用 useEffect 发起 list，所有操作等待返回后刷新，处理错误和忙碌，输入最多 100 字，最多 50 条。只能用 React hooks、普通 JSX 和本地 CSS，不使用浏览器存储、外部库、网络或全局 DOM。源码简洁，单文件尽量少于 5000 字节。增量时先 read_project 读取要改的文件，保留未改文件。',
+].join('\n')
 export type ProjectResult = ReturnType<ProjectDraft['finish']>
 type Args = Record<string, unknown>
 type Result = { kind: 'result'; value: Args; repeated?: boolean }
@@ -74,8 +83,8 @@ const registry = [
     },
     (t, a, s) => t.write(a, s),
   ),
-  tool('check_project', '只检查当前稿的文件、入口、导入和脚本语法。', { ref: str }, (t, a) =>
-    t.check(a),
+  tool('check_project', '检查当前稿，检查范围以结果为准。', { ref: str }, (t, a, s) =>
+    t.check(a, s),
   ),
   tool(
     'finish',
@@ -142,6 +151,8 @@ function fragment(source: string, startLine: unknown, endLine: unknown): Args {
 /** One project mode per trusted Run. All reads and edits are scoped to that run's snapshots. */
 export class ProjectTools {
   readonly protocol
+  private readonly build?: ProjectOptions['build']
+  private evidence?: BuildResult & { ref: string }
   private draft?: ProjectDraft
   private checked?: ReturnType<ProjectDraft['check']>
   private readonly seen = new Set<string>()
@@ -168,9 +179,17 @@ export class ProjectTools {
         materials: requirementSnapshot(options.base.materials),
       }
     }
-    this.protocol = { instructions, definitions, parseToolCall, materials: this.base?.materials }
+    this.build = options.build
+    this.protocol = {
+      instructions: this.build ? instructions + '\n' + buildInstructions : instructions,
+      definitions,
+      parseToolCall,
+      materials: this.base?.materials,
+    }
     this.canClarify = !input.clarification
-    this.allowed = stackOptions(input, this.base?.profile)
+    this.allowed = stackOptions(input, this.base?.profile).filter(
+      (p) => !this.build || p === fullStack,
+    )
   }
 
   /** Revalidate the frozen base once before sending any model request. */
@@ -203,7 +222,14 @@ export class ProjectTools {
       ref,
       files: ref ? tree(draft!.read(ref)) : [],
       staticPassed: this.checked?.ok ?? false,
-      minKeep: !draft?.writes ? null : this.checked?.ok ? 1 : this.checked ? null : 2,
+      ...(this.build ? { buildPassed: this.evidence?.ok ?? false } : {}),
+      minKeep: !draft?.writes
+        ? null
+        : this.checked?.ok && (!this.build || this.evidence?.ok)
+          ? 1
+          : this.checked
+            ? null
+            : 2,
       minReplace: writesLeft ? (draft ? 3 : 4) : null,
     }
   }
@@ -264,14 +290,22 @@ export class ProjectTools {
   async write(args: Args, signal: AbortSignal): Promise<Effect> {
     ensure(this.remaining >= 3, 'BUDGET')
     const written = await this.draft!.write(args, signal)
-    if (written.changed) this.checked = undefined
+    if (written.changed) {
+      this.checked = undefined
+      this.evidence = undefined
+    }
     return result(written)
   }
-  /** Expose only static checks to the model, keeping the receipt private. */
-  check({ ref }: Args): Effect {
+  /** Bind remote verification to the exact revision. A repeated check never starts another build. */
+  async check({ ref }: Args, signal: AbortSignal): Promise<Effect> {
     ensure(typeof ref === 'string', 'STALE_REF')
     this.checked = this.draft!.check(ref)
     const { ok, diagnostics, truncated, skipped } = this.checked
+    if (ok && this.build && this.draft!.writes) {
+      this.evidence ??= { ...(await this.build(this.draft!.read(ref), signal)), ref }
+      ensure(this.evidence.ref === ref, 'STALE_REF')
+      return result({ ...this.evidence, checked: ['static', 'remote_build_and_node_contract'] })
+    }
     return result({
       ref,
       ok,
@@ -285,6 +319,7 @@ export class ProjectTools {
   finish({ outcome, ref, reason, message }: Args): Effect {
     if (outcome === 'draft') {
       ensure(this.draft && typeof ref === 'string' && reason === null && message === null, 'FINISH')
+      ensure(!this.build || (this.evidence?.ok && this.evidence.ref === ref), 'UNCHECKED')
       return { kind: 'draft', snapshot: this.draft.finish(ref) }
     }
     ensure(ref === null && typeof reason === 'string', 'FINISH')

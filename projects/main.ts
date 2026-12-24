@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { Dynamic, connect } from './dynamic.ts'
 import { Versions, remoteRunner } from './versions.ts'
 import { Preview } from './preview.ts'
 import { mountSite } from './site.ts'
@@ -20,10 +21,17 @@ async function start(): Promise<void> {
     'CONFIG',
   )
   const preview = env.B2_PREVIEW === 'reviewed'
-  if (preview) ensure(env.B1_GENERATION === 'sample' && env.B1_BOOTSTRAP === 'existing', 'CONFIG')
+  const dynamic =
+    env.B3_DYNAMIC === 'enabled'
+      ? new Dynamic(env.OPERATOR_DIGEST ?? '', connect(env.RUNNER_HOST, env.RUNNER_TOKEN))
+      : undefined
+  if (dynamic)
+    ensure(env.B3_VERSIONS === 'enabled' && !env.B1_GENERATION && !env.CD_API_KEY, 'CONFIG')
+  if (preview)
+    ensure((dynamic || env.B1_GENERATION === 'sample') && env.B1_BOOTSTRAP === 'existing', 'CONFIG')
   const versions = env.B3_VERSIONS === 'enabled'
   if (versions) ensure(preview, 'CONFIG')
-  const config = await projectGeneration(env)
+  const config = dynamic?.config ?? (await projectGeneration(env))
   const pool = new Pool({
     connectionString: env.PROJECT_DATABASE_URL,
     max: 6,
@@ -36,15 +44,21 @@ async function start(): Promise<void> {
       for (const name of ['schema', 'access'])
         await pool.query(readFileSync(new URL('./' + name + '.sql', import.meta.url), 'utf8'))
     await pool.query('SELECT id FROM b1.projects LIMIT 0')
-    if (versions) await pool.query(readFileSync(new URL('./versions.sql', import.meta.url), 'utf8'))
+    if (versions)
+      await pool.query(
+        readFileSync(
+          new URL(dynamic ? './artifacts.sql' : './versions.sql', import.meta.url),
+          'utf8',
+        ),
+      )
     const store = new ProjectStore(
       postgres(pool, versions ? 'versions' : restricted || env.B1_BOOTSTRAP === 'existing'),
     )
     const app = createProjectApi(
       host,
-      new ProjectService(store, config),
+      new ProjectService(store, config, dynamic),
       versions
-        ? new Versions(store, remoteRunner(env.RUNNER_HOST, env.RUNNER_TOKEN))
+        ? new Versions(store, dynamic ?? remoteRunner(env.RUNNER_HOST, env.RUNNER_TOKEN))
         : preview
           ? new Preview()
           : undefined,

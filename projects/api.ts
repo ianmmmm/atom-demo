@@ -15,7 +15,10 @@ export function createProjectApi(
   service: ProjectService,
   preview?: Preview | Versions,
 ) {
-  ensure(!preview || service.mode === 'sample', 'CONFIG')
+  ensure(
+    !preview || service.mode === 'sample' || (service.dynamic && preview instanceof Versions),
+    'CONFIG',
+  )
   ensure(/^(?:[a-z0-9-]+\.)+[a-z]{2,63}$/.test(host), 'CONFIG')
   const app = Fastify({ logger: false, bodyLimit: 32768, requestTimeout: 10000 })
   const store = service.store
@@ -78,6 +81,10 @@ export function createProjectApi(
     limit(id, 240)
     return id
   }
+  if (service.dynamic)
+    app.post('/api/operator', { bodyLimit: 1200000 }, async (req) =>
+      service.dynamic!.exchange(req.headers.authorization, req.body),
+    )
   const boot = randomUUID()
   app.get('/healthz', async () => ({ ok: true, ...(preview instanceof Versions ? { boot } : {}) }))
   app.post('/api/b1/session', async (req, res) => {
@@ -96,6 +103,7 @@ export function createProjectApi(
       csrf: csrf(token),
       generation: service.enabled,
       sample: service.mode === 'sample',
+      ...(service.dynamic ? { dynamic: true } : {}),
     }
   })
   app.get('/api/b1/projects', async (req) => store.list(owner(req)))

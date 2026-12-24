@@ -153,6 +153,8 @@ export function Preview({
         }
       }
       frame.title = '应用预览'
+      if (/<\/style/i.test(bundle.style) || !/^[a-zA-Z0-9+/]+=*$/.test(bundle.client))
+        return stop('预览资源无效。')
       frame.sandbox.add('allow-scripts')
       frame.onload = () => {
         frame.onload = null

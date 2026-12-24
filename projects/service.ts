@@ -1,3 +1,4 @@
+import type { Dynamic } from './dynamic.ts'
 import { Run } from '../server/agent/runtime.ts'
 import { Budget } from '../server/agent/budget.ts'
 import type { AgentConfig } from '../server/agent/service.ts'
@@ -13,11 +14,18 @@ export class ProjectService {
   constructor(
     readonly store: ProjectStore,
     private readonly config?: AgentConfig,
+    readonly dynamic?: Dynamic,
   ) {
     if (config) this.budget = new Budget(config.limits)
   }
   get mode() {
-    return !this.config ? 'off' : this.config.mode === 'replay' ? 'sample' : 'cloud'
+    return this.dynamic
+      ? 'dynamic'
+      : !this.config
+        ? 'off'
+        : this.config.mode === 'replay'
+          ? 'sample'
+          : 'cloud'
   }
   get enabled() {
     return (
@@ -29,39 +37,51 @@ export class ProjectService {
   async submit(owner: string, body: unknown) {
     let reserved = false
     try {
-      const { receipt, run } = await this.store.accept(owner, body, (task, input, base) => {
-        const config = this.config
-        ensure(config && this.enabled, 'UNAVAILABLE', 503)
-        ensure(this.live.size + this.registering < 8, 'BUSY', 429)
-        this.registering++
-        reserved = true
-        const pending: Run = new Run(
-          task,
-          owner,
-          input,
-          {
-            budget: this.budget!,
-            context: config.context,
-            now: Date.now,
-            interactive: config.interactive,
-            permitted: () => this.enabled,
-            model: {
-              model: config.model.model,
-              send: async (payload, signal) => {
-                ensure(
-                  (await this.store.permitted(owner, pending.id)) &&
-                    !signal.aborted &&
-                    this.enabled,
-                  'REVOKED',
-                )
-                return config.model.send(payload, signal)
+      const { receipt, run } = await this.store.accept(
+        owner,
+        body,
+        (task, input, base) => {
+          const config = this.config
+          ensure(config && this.enabled, 'UNAVAILABLE', 503)
+          ensure(this.live.size + this.registering < 8, 'BUSY', 429)
+          this.registering++
+          reserved = true
+          const pending: Run = new Run(
+            task,
+            owner,
+            input,
+            {
+              budget: this.budget!,
+              context: config.context,
+              now: Date.now,
+              interactive: config.interactive,
+              permitted: () => this.enabled,
+              model: {
+                model: config.model.model,
+                send: async (payload, signal) => {
+                  ensure(
+                    (await this.store.permitted(owner, pending.id)) &&
+                      !signal.aborted &&
+                      this.enabled,
+                    'REVOKED',
+                  )
+                  return this.dynamic
+                    ? this.dynamic.model(pending.id, payload, signal)
+                    : config.model.send(payload, signal)
+                },
               },
             },
-          },
-          { base },
-        )
-        return pending
-      })
+            {
+              base,
+              build: this.dynamic
+                ? (source, signal) => this.dynamic!.build(pending.id, source, signal)
+                : undefined,
+            },
+          )
+          return pending
+        },
+        !!this.dynamic,
+      )
       if (run) {
         const done = this.execute(owner, run).finally(() => this.live.delete(run.id))
         this.live.set(run.id, { run, done })
@@ -77,7 +97,12 @@ export class ProjectService {
     try {
       void run.start()
       await run.finished
-      await this.store.complete(owner, run, this.mode === 'sample' ? 'sample' : 'cloud')
+      await this.store.complete(
+        owner,
+        run,
+        this.mode === 'sample' ? 'sample' : 'cloud',
+        this.dynamic ? { bundle: this.dynamic.take(run.id) } : undefined,
+      )
     } catch {
       // A disconnected COMMIT may have succeeded. Never overwrite its terminal state.
       try {
