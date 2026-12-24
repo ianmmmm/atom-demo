@@ -30,6 +30,17 @@ export function child(executable: string, args: string[], opts: Options): Promis
     let bytes = 0,
       problem: string | undefined
     const chunks: Buffer[] = []
+    const failures: Record<number, string> = {
+      31: 'PID',
+      32: 'PERMISSIONS',
+      33: 'ENVIRONMENT',
+      34: 'NETWORK_READ',
+      35: 'NETWORK',
+      36: 'PROTOCOL',
+      37: 'IMPORT',
+      38: 'ACTION',
+    }
+    let startup = 'STARTUP'
     function stop(code: string) {
       if (problem) return
       problem = code
@@ -51,12 +62,20 @@ export function child(executable: string, args: string[], opts: Options): Promis
         bytes += data.length
         if (bytes > maxBytes) stop('OUTPUT_LIMIT')
         else if (pipe === proc.stdout) chunks.push(data)
+        else if (failure === 'RUNTIME') {
+          const log = data.toString('utf8')
+          if (log.includes('unshare:')) startup = 'NAMESPACE'
+          if (log.includes('ERR_ACCESS_DENIED')) startup = 'ACCESS'
+          if (log.includes('ERR_MODULE_NOT_FOUND')) startup = 'MISSING'
+          if (log.includes('Operation not permitted')) startup = 'PERMISSION_DENIED'
+        }
       })
     }
     proc.once('close', (code) => {
       clearTimeout(timer)
       signal.removeEventListener('abort', abort)
-      if (problem || code !== 0) reject(new Fault(problem ?? failure, 503))
+      const detail = failure === 'RUNTIME' ? 'RUNTIME_' + (failures[code ?? 0] ?? startup) : failure
+      if (problem || code !== 0) reject(new Fault(problem ?? detail, 503))
       else resolve(Buffer.concat(chunks).toString('utf8'))
     })
     proc.stdin.end(input)

@@ -38,7 +38,12 @@ const messages = {
   RUNTIME: '后端进程异常，请重新打开',
 }
 function failed(e) {
-  publish(messages[e.message] ?? '未能确认执行结果，请重新打开', 'error')
+  publish(
+    e.message.startsWith('RUNTIME_')
+      ? '后端进程异常 · ' + e.message
+      : (messages[e.message] ?? '未能确认执行结果，请重新打开'),
+    'error',
+  )
 }
 
 /** Keep the opaque React frame on a single host-owned collection and release. */
