@@ -8,7 +8,13 @@ export type Project = {
 }
 export type Receipt = { projectId: string; requestId: string; runId: string; state: string }
 export type Delta = { path: string; kind: 'added' | 'modified' | 'deleted' }
-export type Card = { id: string; revision: number; profile: string; changes: Delta[] }
+export type Card = {
+  id: string
+  revision: number
+  profile: string
+  changes: Delta[]
+  bytes?: number
+}
 export type Snapshot = Card & {
   parent: string | null
   candidate: { files: { path: string; source: string }[] }
@@ -26,12 +32,20 @@ export type Entry = {
     tools?: { turn: number; tool: string }[]
     snapshot?: Card
     turns?: number
+    origin?: 'sample' | 'cloud' | 'platform'
+    elapsedMs?: number
+    corrections?: { turn: number; issue: string }[]
     reason?: string
   }
 }
 export type History = { project: Project; active: Receipt | null; events: Entry[]; cursor: number }
-export type Session = { csrf: string; generation: boolean; sample: boolean }
+export type Session = { csrf: string; generation: boolean; sample: boolean; preview?: boolean }
 const messages: Record<string, string> = {
+  PREVIEW_BUSY: '预览服务忙或记录已达上限，请稍后重新打开。',
+  PREVIEW_DOWN: '暂时无法连接预览服务，草稿仍可查看。',
+  BAD_RELEASE: '构建产物与草稿不匹配，已停止加载。',
+  NOT_REVIEWED: '这份草稿没有匹配的预审产物，可继续查看源码。',
+  STALE_PREVIEW: '试用数据已更新或已过期，请重新打开。',
   SESSION: '浏览器身份已过期，请刷新页面。',
   BUSY: '项目正在处理另一条请求，已保留输入。',
   REPLY: '这条提问已经失效，请检查最新对话。',
@@ -42,7 +56,7 @@ const messages: Record<string, string> = {
   CAPACITY: '已达到项目或请求上限，现有草稿仍可查看。',
   RATE: '操作太频繁，请稍后再试。',
   PROJECT_LIMIT: '项目数已达上限。',
-  CSRF: '浏览器身份已变化，请刷新。',
+  CSRF: '浏览器身份或生成模式已变化，请刷新后确认再发送。',
   REQUEST_CONFLICT: '请求内容发生变化，请重新检查对话。',
   UNAVAILABLE: '服务暂不可用，请稍后重试。',
 }
@@ -52,9 +66,14 @@ export class ApiError extends Error {
   }
 }
 /** Request only same-origin project endpoints. A failed POST is never retried automatically. */
-export async function api<T>(path: string, body?: object, csrf?: string): Promise<T> {
+export async function api<T>(
+  path: string,
+  body?: object,
+  csrf?: string,
+  timeout = 25000,
+): Promise<T> {
   const res = await fetch('/api/b1/' + path, {
-    signal: AbortSignal.timeout(25000),
+    signal: AbortSignal.timeout(timeout),
     cache: 'no-store',
     ...(body
       ? {

@@ -16,3 +16,9 @@ projects/browser.test.ts
 !validation/m2/a1/client/*
 !validation/m2/a1/server/*
 !validation/m2/a1/shared/*
+!validation/m2/b2c/source.ts
+!validation/m2/b2c/books.ts
+!validation/m2/b2c/policy.ts
+!server/execution/direct/execute.ts
+!server/execution/direct/child.ts
+!server/execution/direct/artifact.ts

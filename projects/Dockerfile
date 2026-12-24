@@ -8,6 +8,7 @@ COPY shared/ shared/
 COPY web/ web/
 COPY projects/ projects/
 COPY validation/m2/a1/ validation/m2/a1/
+COPY validation/m2/b2c/ validation/m2/b2c/
 RUN node_modules/.bin/vite build --config projects/vite.config.ts && \
     npm run build:b1:server && \
     cp -r node_modules/typescript /tmp/typescript && \

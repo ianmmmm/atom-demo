@@ -16,8 +16,8 @@ export class ProjectService {
   ) {
     if (config) this.budget = new Budget(config.limits)
   }
-  get sample() {
-    return this.config?.model.model === 'atom-fixed-todo'
+  get mode() {
+    return !this.config ? 'off' : this.config.mode === 'replay' ? 'sample' : 'cloud'
   }
   get enabled() {
     return (
@@ -77,7 +77,7 @@ export class ProjectService {
     try {
       void run.start()
       await run.finished
-      await this.store.complete(owner, run)
+      await this.store.complete(owner, run, this.mode === 'sample' ? 'sample' : 'cloud')
     } catch {
       // A disconnected COMMIT may have succeeded. Never overwrite its terminal state.
       try {

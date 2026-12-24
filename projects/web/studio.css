@@ -801,3 +801,34 @@ footer .icon {
     color: var(--blue);
   }
 }
+.trial {
+  flex: 1;
+  min-height: 0;
+  background: white;
+  display: flex;
+  color: #172337;
+}
+.trial iframe {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+}
+.trial-status {
+  justify-content: space-between;
+  background: var(--canvas);
+}
+.trial-status .link {
+  flex: none;
+  color: var(--blue);
+  font-size: 13px;
+}
+@media (max-width: 380px) {
+  .toolbar {
+    gap: 3px;
+    padding: 0 6px;
+  }
+  .toolbar .link,
+  .tabs button {
+    padding-inline: 5px;
+  }
+}

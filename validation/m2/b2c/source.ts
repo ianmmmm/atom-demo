@@ -9,7 +9,7 @@ const todo = [
   'shared/tasks.ts',
 ].map((path) => ({
   path,
-  source: readFileSync('validation/m2/a1/' + path, 'utf8'),
+  source: readFileSync(new URL('../a1/' + path, import.meta.url), 'utf8'),
 }))
 /** Two pre-reviewed revisions per sample. No user-supplied paths, compiler options or commands. */
 function withCount(files: typeof books, expression: string) {

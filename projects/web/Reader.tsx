@@ -3,6 +3,7 @@ import { parser as js } from '@lezer/javascript'
 import { parser as css } from '@lezer/css'
 import { highlightTree, classHighlighter } from '@lezer/highlight'
 import { Icon } from '../../web/Icon.tsx'
+import { Preview } from './Preview.tsx'
 import { compare } from './diff.ts'
 import { source, problem, type Snapshot } from './data.ts'
 
@@ -195,7 +196,9 @@ export function Reader({
   id,
   latest,
   back,
+  trial,
 }: {
+  trial?: { csrf: string; active: boolean; change: (on: boolean) => void }
   project: string
   id: string
   latest: boolean
@@ -270,72 +273,97 @@ export function Reader({
           </button>
         )}
         <div className="tabs">
-          <button aria-pressed={!mode} disabled={after === undefined} onClick={() => view(false)}>
+          {trial && (
+            <button aria-pressed={trial.active} onClick={() => trial.change(true)}>
+              预览
+            </button>
+          )}
+          <button
+            aria-pressed={!trial?.active && !mode}
+            disabled={after === undefined}
+            onClick={() => {
+              trial?.change(false)
+              view(false)
+            }}
+          >
             源码
           </button>
-          <button aria-pressed={mode} onClick={() => view(true)}>
+          <button
+            aria-pressed={!trial?.active && mode}
+            onClick={() => {
+              trial?.change(false)
+              view(true)
+            }}
+          >
             变更 {snapshot.changes.length}
           </button>
         </div>
       </div>
-      <div className="explorer">
-        <nav aria-label="工程文件">
-          <h3>
-            文件 <span>{files.length}</span>
-          </h3>
-          <Tree paths={paths} selected={path} choose={choose} snapshot={snapshot} />
-        </nav>
-        <section className="editor">
-          <div className="filebar">
-            <span title={path}>{path}</span>
-            <select aria-label="切换文件" value={path} onChange={(e) => choose(e.target.value)}>
-              {paths.map((p) => (
-                <option key={p}>{p}</option>
-              ))}
-            </select>
-            <small role="status">{notice}</small>
-            <button
-              aria-label="自动换行"
-              title="自动换行"
-              aria-pressed={wrap}
-              onClick={() => toggle(!wrap)}
-            >
-              <Glyph icon="wrap" />
-            </button>
-            <button
-              aria-label="复制原文"
-              title="复制原文"
-              disabled={!after && !before}
-              onClick={() => void copy()}
-            >
-              <Glyph icon="copy" />
-            </button>
+      {trial?.active ? (
+        <Preview project={project} id={id} csrf={trial.csrf} />
+      ) : (
+        <>
+          <div className="explorer">
+            <nav aria-label="工程文件">
+              <h3>
+                文件 <span>{files.length}</span>
+              </h3>
+              <Tree paths={paths} selected={path} choose={choose} snapshot={snapshot} />
+            </nav>
+            <section className="editor">
+              <div className="filebar">
+                <span title={path}>{path}</span>
+                <select aria-label="切换文件" value={path} onChange={(e) => choose(e.target.value)}>
+                  {paths.map((p) => (
+                    <option key={p}>{p}</option>
+                  ))}
+                </select>
+                <small role="status">{notice}</small>
+                <button
+                  aria-label="自动换行"
+                  title="自动换行"
+                  aria-pressed={wrap}
+                  onClick={() => toggle(!wrap)}
+                >
+                  <Glyph icon="wrap" />
+                </button>
+                <button
+                  aria-label="复制原文"
+                  title="复制原文"
+                  disabled={!after && !before}
+                  onClick={() => void copy()}
+                >
+                  <Glyph icon="copy" />
+                </button>
+              </div>
+              {mode && (
+                <div className="baseline">
+                  {snapshot.parent ? '草稿 ' + (snapshot.revision - 1) : '空工程'} → 草稿{' '}
+                  {snapshot.revision}　
+                  {ready &&
+                    (before === after
+                      ? '无变化'
+                      : before === undefined
+                        ? '新增文件'
+                        : after === undefined
+                          ? '删除文件'
+                          : '修改文件')}
+                </div>
+              )}
+              {mode && !ready ? (
+                <p>读取基准…</p>
+              ) : (
+                <Listing key={path + mode} path={path} before={before} after={after} diff={mode} />
+              )}
+            </section>
           </div>
-          {mode && (
-            <div className="baseline">
-              {snapshot.parent ? '草稿 ' + (snapshot.revision - 1) : '空工程'} → 草稿{' '}
-              {snapshot.revision}　
-              {ready &&
-                (before === after
-                  ? '无变化'
-                  : before === undefined
-                    ? '新增文件'
-                    : after === undefined
-                      ? '删除文件'
-                      : '修改文件')}
-            </div>
-          )}
-          {mode && !ready ? (
-            <p>读取基准…</p>
-          ) : (
-            <Listing key={path + mode} path={path} before={before} after={after} diff={mode} />
-          )}
-        </section>
-      </div>
-      <footer>
-        <Icon name="safety" />
-        静态检查通过 · 尚未构建或运行<span>UTF-8　只读</span>
-      </footer>
+          <footer>
+            <Icon name="safety" />
+            {trial ? '静态检查通过 · 工程快照' : '静态检查通过 · 尚未构建或运行'}
+            <span>UTF-8　只读</span>
+          </footer>
+        </>
+      )}
     </div>
   )
 }

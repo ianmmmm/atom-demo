@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Icon } from '../../web/Icon.tsx'
 import plane from '../../web/plane.svg'
-import { createTodo, revisions } from '../prompts.ts'
+import { createTodo, revisions, createBook, bookRevisions } from '../prompts.ts'
 import {
   api,
   ApiError,
@@ -45,6 +45,17 @@ const outcomes: Record<string, string> = {
   cancelled: '已取消',
   interrupted: '执行中断',
 }
+const origins = { sample: '样本回放', cloud: '云端模型', platform: '平台检查' }
+const failures: Record<string, string> = {
+  UPSTREAM_HTTP: '模型服务未返回有效响应，请稍后重试。',
+  UPSTREAM_UNKNOWN: '模型连接中断，请稍后重试。',
+  OUTPUT_LIMIT: '模型输出不完整，建议拆分需求后再试。',
+  CONTEXT_HISTORY: '本次修改超出上下文容量，建议减少一次修改的文件数。',
+  CREDENTIAL: '检测到疑似凭据，已阻止提交。',
+  IMPORT_DENIED: '草稿引用了当前环境不支持的依赖或文件。',
+  expired: '任务超时，请拆分需求后再试。',
+  no_progress: '连续操作没有进展，任务已停止。',
+}
 function Logo() {
   return (
     <svg className="logo" aria-hidden="true" viewBox="0 0 36 36">
@@ -61,13 +72,11 @@ function Message({
   selected,
   open,
   retry,
-  sample,
 }: {
   entry: Entry
   selected?: string | null
   open: (id: string) => void
   retry?: () => void
-  sample: boolean
 }) {
   const p = entry.payload
   const card = p.snapshot
@@ -77,24 +86,39 @@ function Message({
     <article>
       <div className="author">
         <Logo />
-        {sample ? '样本回放' : 'Atom'}
+        {p.origin ? origins[p.origin] : 'Atom'}
         <time>{date(entry.created)}</time>
       </div>
       <p>
         {card ? '已保存草稿，静态检查通过。' : (p.message ?? outcomes[p.state!] ?? '任务结束')}
-        {p.state === 'failed' && <small> · {p.reason}</small>}
+        {p.state === 'failed' && <small> · {failures[p.reason!] ?? p.reason} 未保存新草稿。</small>}
       </p>
-      {!!p.tools?.length && (
+      {!!p.turns && (
         <details className="steps">
           <summary>
             <Icon name="right" />
             执行摘要 · {p.turns} 轮
+            {p.elapsedMs != null && ' · ' + (p.elapsedMs / 1000).toFixed(1) + ' 秒'}
           </summary>
           <ol>
-            {p.tools.map((t) => (
-              <li key={t.turn}>{tools[t.tool] ?? t.tool}</li>
-            ))}
+            {Array.from({ length: p.turns }, (_, index) => {
+              const turn = index + 1
+              const tool = p.tools?.find((t) => t.turn === turn)?.tool
+              const correction = p.corrections?.find((c) => c.turn === turn)
+              return (
+                <li key={turn}>
+                  {tool
+                    ? (tools[tool] ?? tool)
+                    : correction
+                      ? '请求模型纠正输出 · ' + correction.issue
+                      : '未完成工具调用'}
+                </li>
+              )
+            })}
           </ol>
+          {card?.bytes != null && (
+            <small>工程源码共 {card.bytes.toLocaleString('zh-CN')} 字节</small>
+          )}
         </details>
       )}
       {card && (
@@ -119,10 +143,11 @@ function Message({
 }
 
 function welcome(session: Session) {
+  if (session.preview) return '选择待办或书单，试用第一版，再通过对话添加统计。'
   if (!session.generation) return '生成暂未开放，可从最近项目查看已保存的源码。'
   return session.sample
     ? '从待办清单开始，体验修改、对比和重开。'
-    : '描述你的想法，Atom 会为你生成一份工程草稿。'
+    : '发送后，云端模型会根据需求和相关源码生成草稿。请勿输入密钥或敏感信息。'
 }
 
 /** A tab retains only the unsent text and request locator. The server owns all history and draft IDs. */
@@ -151,6 +176,7 @@ function Workspace({ session, id }: { session: Session; id: string }) {
   const events = history?.events ?? []
   const title = events.find((e) => e.payload.kind === 'user')?.payload.text
   const sample = session.sample
+  const [preview, setPreview] = useState(!!session.preview)
   const loading = !!id && !history
   const refresh = useCallback(async () => {
     const tick = ++clock.current
@@ -307,14 +333,19 @@ function Workspace({ session, id }: { session: Session; id: string }) {
     if (card && card.revision > 1)
       for (const c of card.changes) modified.set(c.path, !modified.get(c.path))
   }
-  const suggestions = sample
+  const counted = modified.get('client/App.tsx')
+  const suggestions = session.preview
     ? latest
-      ? [
-          revisions[modified.get('client/App.tsx') ? 2 : 0]!,
-          revisions[modified.get('client/app.css') ? 3 : 1]!,
-        ]
-      : [createTodo]
-    : []
+      ? [title === createBook ? bookRevisions[counted ? 1 : 0] : revisions[counted ? 2 : 0]]
+      : [createTodo, createBook]
+    : sample
+      ? latest
+        ? [
+            revisions[modified.get('client/App.tsx') ? 2 : 0]!,
+            revisions[modified.get('client/app.css') ? 3 : 1]!,
+          ]
+        : [createTodo]
+      : []
   const disabled = !session.generation || posting || loading || !!offline || !!unknown
   const composer = (
     <div className="compose">
@@ -337,7 +368,7 @@ function Workspace({ session, id }: { session: Session; id: string }) {
         <div className="suggestions">
           {suggestions.map((s) => (
             <button key={s} disabled={disabled} onClick={() => edit(s)}>
-              {s === createTodo ? '填入待办清单示例' : s}
+              {s === createTodo ? '填入待办清单示例' : s === createBook ? '填入阅读书单示例' : s}
             </button>
           ))}
         </div>
@@ -377,7 +408,9 @@ function Workspace({ session, id }: { session: Session; id: string }) {
                   ? '历史草稿只读'
                   : sample
                     ? '固定样本 · 不调用模型'
-                    : 'Enter 发送 · Shift + Enter 换行'}
+                    : session.generation
+                      ? '云端模型 · 发送可能计费'
+                      : '当前仅可查看草稿'}
           </small>
           {waiting && (
             <button className="link" onClick={() => void cancel()}>
@@ -429,7 +462,10 @@ function Workspace({ session, id }: { session: Session; id: string }) {
             <h1>{sample ? '体验一次应用迭代' : '想做一个什么应用？'}</h1>
             <p>{welcome(session)}</p>
             {session.generation && composer}
-            <p className="hint">对话与源码保存在云端，仅当前浏览器可访问。草稿暂不支持运行。</p>
+            <p className="hint">
+              对话与源码保存在云端，仅当前浏览器可访问。
+              {session.preview ? '仅限预审样本，试用数据临时保存。' : '草稿暂不支持运行。'}
+            </p>
             {!session.generation && offline && <p role="alert">{offline}</p>}
             {!!list.length && (
               <div className="recent">
@@ -453,7 +489,7 @@ function Workspace({ session, id }: { session: Session; id: string }) {
               对话
             </button>
             <button onClick={() => show(true)} aria-pressed={code}>
-              代码
+              {session.preview ? '应用' : '代码'}
             </button>
           </div>
           <main className={'desk ' + (code ? 'show-code' : '')}>
@@ -471,8 +507,8 @@ function Workspace({ session, id }: { session: Session; id: string }) {
                     key={entry.id}
                     entry={entry}
                     selected={chosen}
-                    sample={sample}
                     open={(snapshot) => {
+                      if (session.preview) setPreview(true)
                       select(snapshot === latest ? undefined : snapshot)
                       show(true)
                     }}
@@ -501,7 +537,18 @@ function Workspace({ session, id }: { session: Session; id: string }) {
             </aside>
             <section className="scene">
               {chosen ? (
-                <Reader key={chosen} project={id} id={chosen} latest={!old} back={back} />
+                <Reader
+                  key={chosen}
+                  trial={
+                    session.preview
+                      ? { csrf: session.csrf, active: preview, change: setPreview }
+                      : undefined
+                  }
+                  project={id}
+                  id={chosen}
+                  latest={!old}
+                  back={back}
+                />
               ) : (
                 <div className="empty">
                   <Icon name="code" />

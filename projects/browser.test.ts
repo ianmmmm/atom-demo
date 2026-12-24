@@ -1,9 +1,15 @@
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
-import { PGlite } from '@electric-sql/pglite'
-import { ProjectStore } from './store.ts'
+import {
+  database,
+  offlineService,
+  bookGoal,
+  bookEdit,
+  firstBook,
+  editBook,
+  unavailable,
+} from './tests/wire.ts'
 import { ProjectService } from './service.ts'
 import { createProjectApi } from './api.ts'
 import { mountSite } from './site.ts'
@@ -37,20 +43,9 @@ test('B1-04 • diff reconstructs both file revisions including line endings and
 })
 
 /** Inject the real API and production assets into a fresh HTTPS context, without a listening port. */
-test('B1-04 • desktop and mobile workbench use real storage with disclosed fixture calls', async (t) => {
-  const db = new PGlite()
-  t.after(async () => db.close())
-  for (const name of ['schema', 'access'])
-    await db.exec(await readFile(new URL('./' + name + '.sql', import.meta.url), 'utf8'))
-  const store = new ProjectStore({
-    transaction: (work) =>
-      db.transaction(async (tx) => {
-        await tx.query('SET LOCAL ROLE atom_b1_app')
-        return work(tx)
-      }),
-  })
+async function workbench(t: TestContext, service: ProjectService, drop = false) {
   const host = 'atom.test'
-  const api = createProjectApi(host, new ProjectService(store, sampleConfig()))
+  const api = createProjectApi(host, service)
   mountSite(api)
   t.after(async () => api.close())
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
@@ -60,8 +55,7 @@ test('B1-04 • desktop and mobile workbench use real storage with disclosed fix
   page.setDefaultTimeout(8500)
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
-  let posts = 0,
-    drop = true
+  let posts = 0
   await context.route('**/*', async (route) => {
     const req = route.request(),
       url = new URL(req.url())
@@ -90,6 +84,17 @@ test('B1-04 • desktop and mobile workbench use real storage with disclosed fix
   })
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const card = (n: number) => page.locator('.card').filter({ hasText: '草稿 ' + n })
+  return { page, button, card, errors, host, posts: () => posts }
+}
+
+test('B1-04 • desktop and mobile workbench use real storage with disclosed fixture calls', async (t) => {
+  const { db, store } = await database()
+  t.after(async () => db.close())
+  const { page, button, card, errors, host, posts } = await workbench(
+    t,
+    new ProjectService(store, sampleConfig()),
+    true,
+  )
   const capture = async (name: string) => {
     if (process.env.B1_CAPTURE === '1') await page.screenshot({ path: 'build/b1-' + name + '.png' })
   }
@@ -100,7 +105,7 @@ test('B1-04 • desktop and mobile workbench use real storage with disclosed fix
     await button('发送').click()
     await card(1).waitFor()
     await page.locator('.listing').waitFor()
-    assert.equal(posts, 1)
+    assert.equal(posts(), 1)
     assert.equal(await page.locator('.branch button').count(), 5)
     await button('显示已完成的任务数量').click()
     await button('发送').click()
@@ -118,7 +123,7 @@ test('B1-04 • desktop and mobile workbench use real storage with disclosed fix
     await card(3).waitFor()
     await page.reload()
     await card(3).waitFor()
-    assert.equal(posts, 3)
+    assert.equal(posts(), 3)
     await page.getByText('我的项目').click()
     await page.locator('.recent a').click()
     await card(2).waitFor()
@@ -153,10 +158,56 @@ test('B1-04 • desktop and mobile workbench use real storage with disclosed fix
     await button('对话').click()
     assert.equal(await button('发送').isDisabled(), true)
     assert.deepEqual(errors, [])
-    assert.equal(posts, 3)
+    assert.equal(posts(), 3)
   } catch (e) {
     console.log(errors, (await page.locator('body').innerText()).slice(0, 680))
     await capture('error')
     throw e
   }
+})
+
+test('B1-05 • offline HTTP fixture: clarify, save, fail safely, manually retry, reload and compare', async (t) => {
+  const { db, store } = await database()
+  t.after(async () => db.close())
+  const { service, requests } = await offlineService(store, [
+    ...firstBook,
+    unavailable,
+    ...editBook,
+  ])
+  const { page, button, card, errors, host, posts } = await workbench(t, service)
+  await page.goto('https://' + host)
+  await page.getByText('云端模型 · 发送可能计费').waitFor()
+  await page.getByLabel('应用需求').fill('用 Python 实现。' + bookGoal)
+  await button('发送').click()
+  await page.getByLabel('补充回答').fill('使用 React + TypeScript + Node.js')
+  assert.equal(requests.length, 0)
+  await button('发送').click()
+  await card(1).waitFor()
+  await page.locator('.listing').waitFor()
+  assert.equal(await page.locator('.branch button').count(), 5)
+  await page.getByLabel('继续对话').fill(bookEdit)
+  await button('发送').click()
+  await page.getByText(/未保存新草稿/).waitFor()
+  assert.equal(requests.length, 5)
+  assert.equal(await card(1).getAttribute('aria-pressed'), 'true')
+  await button('重新尝试').click()
+  await card(2).waitFor()
+  await page.reload()
+  await card(2).waitFor()
+  await card(1).click()
+  await button('回到最新').waitFor()
+  assert.equal(await button('发送').isDisabled(), true)
+  await button('回到最新').click()
+  await button('变更 1').click()
+  await page.locator('.plus').filter({ hasText: '已读' }).first().waitFor()
+  assert.equal(await page.locator('.log article').count(), 4)
+  assert.equal(await page.locator('.log .card').count(), 2)
+  await page.locator('.steps summary').last().click()
+  await page
+    .getByText(/工程源码共/)
+    .last()
+    .waitFor()
+  assert.equal(posts(), 4)
+  assert.equal(requests.length, 9)
+  assert.deepEqual(errors, [])
 })

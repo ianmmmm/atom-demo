@@ -1,17 +1,20 @@
+import type { Preview } from './preview.ts'
 import Fastify, { type FastifyRequest } from 'fastify'
 import { digest, ensure, Fault, fields, strictJSON } from '../server/agent/guard.ts'
 import { ProjectService } from './service.ts'
 
-const csrf = (token: string) => digest('b1-csrf:' + token)
 const cookie = (req: FastifyRequest) =>
   /(?:^|;\s*)__Host-atom-b1=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie ?? '')?.[1]
 type Params = { Params: Record<string, string> }
 
-/** Same-origin JSON API. It has no execution, debugging, key-management or publish routes. */
-export function createProjectApi(host: string, service: ProjectService) {
+/** Same-origin JSON API. Optional reviewed previews require the same ownership and CSRF checks. */
+export function createProjectApi(host: string, service: ProjectService, preview?: Preview) {
+  ensure(!preview || service.mode === 'sample', 'CONFIG')
   ensure(/^(?:[a-z0-9-]+\.)+[a-z]{2,63}$/.test(host), 'CONFIG')
   const app = Fastify({ logger: false, bodyLimit: 32768, requestTimeout: 10000 })
   const store = service.store
+  // A tab opened for a sample must never silently submit a paid request after a redeploy.
+  const csrf = (token: string) => digest('b1-csrf:' + service.mode + ':' + token)
   const limits = new Map<string, { start: number; count: number }>()
   const limit = (key: string, maximum: number) => {
     const now = Date.now()
@@ -80,7 +83,12 @@ export function createProjectApi(host: string, service: ProjectService) {
         'set-cookie',
         '__Host-atom-b1=' + token + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=2592000',
       )
-    return { csrf: csrf(token), generation: service.enabled, sample: service.sample }
+    return {
+      ...(preview ? { preview: true } : {}),
+      csrf: csrf(token),
+      generation: service.enabled,
+      sample: service.mode === 'sample',
+    }
   })
   app.get('/api/b1/projects', async (req) => store.list(owner(req)))
   app.post('/api/b1/requests', async (req, res) =>
@@ -100,5 +108,12 @@ export function createProjectApi(host: string, service: ProjectService) {
   app.get<Params>('/api/b1/projects/:id/snapshots/:snapshot', async (req) =>
     store.snapshot(owner(req), req.params.id!, req.params.snapshot!),
   )
+  if (preview)
+    app.post<Params>('/api/b1/projects/:id/snapshots/:snapshot/preview', async (req) => {
+      const user = owner(req)
+      const project = req.params.id!
+      const draft = await store.snapshot(user, project, req.params.snapshot!)
+      return preview.request(user, project, draft, req.body)
+    })
   return app
 }

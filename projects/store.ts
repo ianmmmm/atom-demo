@@ -245,7 +245,7 @@ export class ProjectStore {
   }
 
   /** Atomically persist only a completed internal Run. A cancelled or superseded run has no write authority. */
-  async complete(owner: string, run: Run) {
+  async complete(owner: string, run: Run, origin?: 'sample' | 'cloud') {
     const status = run.status()
     ensure(run.ended && 'reason' in status, 'NOT_ENDED')
     return this.transaction(owner, async (c) => {
@@ -283,6 +283,11 @@ export class ProjectStore {
       const tools = status.events.filter((e) => e.tool).map((e) => ({ turn: e.turn, tool: e.tool }))
       await append(c, current, {
         kind: 'result',
+        origin: status.turns ? origin : 'platform',
+        elapsedMs: status.events.at(-1)?.elapsedMs,
+        corrections: status.events
+          .filter((e) => e.correction)
+          .map((e) => ({ turn: e.turn, issue: e.issue })),
         state,
         turns: status.turns,
         tools,

@@ -355,10 +355,18 @@ test('B1-03 • HTTP session persists across instances, rejects forged authority
     headers,
   })
   assert.equal(events.json().active.state, 'waiting')
+  const refreshed = await reopened.inject({
+    url: '/api/b1/session',
+    method: 'POST',
+    headers,
+    payload: {},
+  })
+  assert.equal(refreshed.json().generation, false)
+  assert.notEqual(refreshed.json().csrf, headers['x-atom-csrf'])
   const result = await reopened.inject({
     url: '/api/b1/runs/' + r.runId + '/cancel',
     method: 'POST',
-    headers,
+    headers: { ...headers, 'x-atom-csrf': refreshed.json().csrf },
     payload: {},
   })
   assert.equal(result.json().state, 'cancelled')

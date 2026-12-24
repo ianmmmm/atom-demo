@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto'
 import type { AgentConfig } from '../server/agent/service.ts'
 import { digest, ensure } from '../server/agent/guard.ts'
 import { fullStack } from '../server/agent/profiles.ts'
-import { createTodo, revisions } from './prompts.ts'
+import { sources as fixtures } from '../validation/m2/b2c/source.ts'
+import { bookRevisions, createBook, createTodo, revisions } from './prompts.ts'
 
 const app = 'client/App.tsx',
   css = 'client/app.css'
@@ -25,9 +26,10 @@ const variants: Record<string, string[]> = {
 }
 
 /** Deterministic fixtures for the public B1 review. Only exact, disclosed examples are recognized. */
-export function sampleConfig(): AgentConfig {
+export function sampleConfig(preview = false): AgentConfig {
   const model = 'atom-fixed-todo'
   return {
+    mode: 'replay',
     limits: 'user-controlled',
     context: { budget: 65536 },
     model: {
@@ -65,6 +67,38 @@ export function sampleConfig(): AgentConfig {
         if (state.staticPassed)
           return call('finish', { outcome: 'draft', ref: state.ref, reason: null, message: null })
         if (state.ref !== state.baseRef) return call('check_project', { ref: state.ref })
+        if (preview) {
+          if (!state.ref) {
+            if (goal !== createTodo && goal !== createBook)
+              return decline('请从待办清单或阅读书单示例开始。')
+            if (!state.profile)
+              return call('select_runtime', { profile: fullStack, reason: '预审全栈样本' })
+            const files = goal === createBook ? fixtures.book1.files : fixtures.todo1.files
+            return call('write_files', {
+              baseRef: null,
+              changes: files.map((f) => put(f.path, f.source)),
+            })
+          }
+          const book = state.files.some((f) => f.path === 'shared/book.ts')
+          const [base, counted] = book
+            ? [fixtures.book1, fixtures.book2]
+            : [fixtures.todo1, fixtures.todo2]
+          const [add, remove] = book ? bookRevisions : [revisions[0], revisions[2]]
+          if (goal !== add && goal !== remove) return decline('请选择输入框上方的示例修改。')
+          const [from, to] = goal === add ? [base, counted] : [counted, base]
+          if (
+            state.profile !== fullStack ||
+            state.files.length !== from.files.length ||
+            !from.files.every((f) =>
+              state.files.some((entry) => entry.path === f.path && entry.hash === digest(f.source)),
+            )
+          )
+            return decline('当前草稿不适用这项修改，请选择另一项示例。')
+          return call('write_files', {
+            baseRef: state.ref,
+            changes: [put(app, to.files.find((f) => f.path === app)!.source)],
+          })
+        }
         if (!state.ref) {
           if (goal !== createTodo) return decline('当前仅开放待办样本。请选择示例需求开始。')
           if (!state.profile)

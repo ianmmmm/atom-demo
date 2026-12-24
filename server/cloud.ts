@@ -15,13 +15,16 @@ export function cloudTrial(): AgentConfig {
 }
 
 /** Read server runtime variables only. Without credentials T1 can still run locally in the page. */
-export function hostedAgent(env: NodeJS.ProcessEnv): AgentConfig | undefined {
+export function hostedAgent(
+  env: NodeJS.ProcessEnv,
+  transport?: typeof fetch,
+): AgentConfig | undefined {
   const { API_URL: endpoint, MODEL: model, CD_API_KEY: key } = env
   if (!endpoint && !model && !key) return undefined
   ensure(endpoint && key && model && !model.includes(key), 'CONFIG')
   return {
     interactive: true,
-    model: responsesModel({ endpoint, key, model }),
+    model: responsesModel({ endpoint, key, model }, transport),
     limits: 'user-controlled',
     context: { budget: 65536 },
   }

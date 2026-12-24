@@ -120,6 +120,7 @@ export async function saveSnapshot(c: Sql, r: Baseline, s: ProjectResult) {
     id,
     revision: r.revision + 1,
     profile,
+    bytes: candidate.files.reduce((sum, file) => sum + Buffer.byteLength(file.source), 0),
     changes: s.changes.map(({ path, kind }) => ({ path, kind })),
   }
 }

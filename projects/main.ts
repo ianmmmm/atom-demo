@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
+import { Preview } from './preview.ts'
 import { mountSite } from './site.ts'
 import { Pool } from 'pg'
-import { hostedAgent } from '../server/cloud.ts'
+import { projectGeneration } from './generation.ts'
 import { ensure } from '../server/agent/guard.ts'
 import { postgres } from './db.ts'
 import { ProjectStore } from './store.ts'
@@ -17,13 +18,9 @@ async function start(): Promise<void> {
     env.PROJECT_DATABASE_URL && host && Number.isInteger(port) && port > 0 && port < 65536,
     'CONFIG',
   )
-  const config =
-    env.B1_GENERATION === 'enabled'
-      ? hostedAgent(env)
-      : env.B1_GENERATION === 'sample'
-        ? (await import('./sample.ts')).sampleConfig()
-        : undefined
-  ensure(env.B1_GENERATION !== 'enabled' || config, 'CONFIG')
+  const preview = env.B2_PREVIEW === 'reviewed'
+  if (preview) ensure(env.B1_GENERATION === 'sample' && env.B1_BOOTSTRAP === 'existing', 'CONFIG')
+  const config = await projectGeneration(env)
   const pool = new Pool({
     connectionString: env.PROJECT_DATABASE_URL,
     max: 6,
@@ -38,9 +35,13 @@ async function start(): Promise<void> {
     await pool.query('SELECT id FROM b1.projects LIMIT 0')
     const app = createProjectApi(
       host,
-      new ProjectService(new ProjectStore(postgres(pool, restricted)), config),
+      new ProjectService(
+        new ProjectStore(postgres(pool, restricted || env.B1_BOOTSTRAP === 'existing')),
+        config,
+      ),
+      preview ? new Preview() : undefined,
     )
-    mountSite(app)
+    mountSite(app, preview)
     await app.listen({ host: '0.0.0.0', port })
     const shutdown = async () => {
       await app.close()
