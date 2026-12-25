@@ -38,6 +38,7 @@ const importLabels = {
   DEPENDENCY_VERSION: '依赖版本只支持完整版本号或带 ^、~ 的版本范围',
   DEPENDENCY_LIMIT: '依赖清单超过 4 KiB 或包数量超过 8 个',
   PACKAGE: '当前环境不支持该依赖',
+  MISSING_ENTRY: '缺少当前运行环境要求的入口文件',
   MISSING_FILE: '找不到引用的文件',
   EXTENSION: '本地引用缺少文件扩展名',
   CSS_RESOURCE: '样式表不支持 @import 或 url()',
@@ -74,6 +75,7 @@ const failures: Record<string, string> = {
   CONTEXT_HISTORY: '本次修改超出上下文容量，建议减少一次修改的文件数。',
   CREDENTIAL: '检测到疑似凭据，已阻止提交。',
   IMPORT_DENIED: '文件引用检查未通过，请查看执行摘要。',
+  MISSING_ENTRY: '生成的代码缺少必需的入口文件，请重新尝试。',
   expired: '任务超时，请拆分需求后再试。',
   no_progress: '连续操作没有进展，任务已停止。',
 }

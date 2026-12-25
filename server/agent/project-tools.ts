@@ -24,6 +24,7 @@ export type ProjectOptions = {
   build?: (candidate: Candidate, signal: AbortSignal, profile: Profile) => Promise<BuildResult>
 }
 const browserInstructions =
+  `\n首次 write_files 一次提交完整应用。React 入口必须是 ${profiles['react-ts-v1'].entry}（默认导出 App，平台负责挂载），原生 JS 入口必须是 ${profiles['static-js-v1'].entry}。路径大小写必须一致。样式文件、所有引用的模块与入口放在同一个 changes 数组。` +
   '\n本工作台仅运行纯前端原生 JS 或 React + TypeScript，不支持 Node、持久化、网络或浏览器存储。必须满足 allowedProfiles。游戏和工具优先使用 React，状态保存在内存中。使用本地 CSS 文件并显式导入，不依赖外链。修改时可先 read_project(tree) 获取小工程源码。check_project 同时执行浏览器打包，buildPassed 为真才可交付。'
 const routingInstructions =
   '\n智能选择：用 select_runtime 从 allowedProfiles 选择满足需求的最简单方案。简单页面或轻量交互用原生 JS，组件化、多状态交互或游戏优先 React。纯前端刷新会丢失状态，不支持存储和网络。明确需要 Node 或单集合云端持久化时选全栈，内置数据接口自动验证，自定义 Node 代码需人工审核。最新草稿的云端数据与正式数据分开保存，采用时可合并。不得把本地状态冒充持久化，不得因应用名称猜测需要后端。关键需求不清先澄清，多表、外部服务或不满足需求时用 unsupported。'
@@ -101,7 +102,7 @@ const registry = [
   ),
   tool(
     'write_files',
-    '原子合并变更。首次 baseRef 为空。put 完整文件，delete 的 source 为 null。',
+    '原子合并变更。首次 baseRef 为空，必须一次提交所选环境的入口文件及其全部本地依赖，不能先单独写样式、清单或组件。put 完整文件，delete 的 source 为 null。',
     {
       baseRef: nil(str),
       changes: {

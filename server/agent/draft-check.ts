@@ -1,6 +1,6 @@
 import ts from 'typescript'
 import { dependencyFile, dependencySummary, type Dependency } from './browser-dependencies.ts'
-import { ImportFault, type ImportIssue } from '../execution/import-issue.ts'
+import { ImportFault, requireEntries, type ImportIssue } from '../execution/import-issue.ts'
 import { checkImports, candidate, type Candidate } from '../execution/candidate.ts'
 import { parse } from 'acorn'
 import { assertProfile, fullStack, profiles, type Profile } from './profiles.ts'
@@ -55,7 +55,7 @@ function frontend(
     paths.add(path)
     files.push({ path, source })
   }
-  ensure(paths.has(profiles[profile].entry), 'MISSING_ENTRY')
+  requireEntries(paths, [profiles[profile].entry])
   files.sort((a, b) => (a.path < b.path ? -1 : 1))
   const imports = new Set<string>()
   for (const file of files)

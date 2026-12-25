@@ -19,6 +19,7 @@ export function browserPackage(name: string): boolean {
 export type ImportIssue = Readonly<{
   kind:
     | 'PACKAGE'
+    | 'MISSING_ENTRY'
     | 'MISSING_FILE'
     | 'EXTENSION'
     | 'CSS_RESOURCE'
@@ -35,6 +36,13 @@ export type ImportIssue = Readonly<{
 /** Preserve the original refusal code across the parser IPC boundary. */
 export class ImportFault extends Fault {
   constructor(readonly diagnostic: ImportIssue) {
-    super('IMPORT_DENIED')
+    super(diagnostic.kind === 'MISSING_ENTRY' ? 'MISSING_ENTRY' : 'IMPORT_DENIED')
+  }
+}
+
+/** Report only a platform-defined entry path when an atomic file batch is incomplete. */
+export function requireEntries(paths: ReadonlySet<string>, entries: readonly string[]): void {
+  for (const path of entries) {
+    if (!paths.has(path)) throw new ImportFault({ kind: 'MISSING_ENTRY', path })
   }
 }

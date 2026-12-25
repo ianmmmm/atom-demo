@@ -436,7 +436,9 @@ export class Run {
           issue: detail,
           diagnostic: importIssue,
           instruction:
-            '上次 write_files 整批被拒绝，ref 未变化。按诊断重新提交完整变更。移除不支持的依赖或 CSS 资源，使用当前环境内的实现。本地引用须包含扩展名并指向已提交文件。保留用户目标，随后重新检查再交付。',
+            importIssue.kind === 'MISSING_ENTRY'
+              ? '上次 write_files 缺少必需入口，整批未写入。请按 diagnostic.path 的大小写和路径，一次提交入口、所有本地依赖及其他变更，再检查并交付。'
+              : '上次 write_files 整批被拒绝，ref 未变化。按诊断重新提交完整变更。移除不支持的依赖或 CSS 资源，使用当前环境内的实现。本地引用须包含扩展名并指向已提交文件。保留用户目标，随后重新检查再交付。',
         }
         this.enter('ready')
         queueMicrotask(() => void this.start())

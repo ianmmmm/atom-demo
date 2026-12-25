@@ -352,6 +352,29 @@ test('B1 • context overflow and cancellation discard pending snapshots', async
   assert.equal(cancelled.run.projectDraft, undefined)
 })
 
+test('M3 • missing entry reports the required path and permits one complete replacement', async () => {
+  const partial = write(put('client/style.css', '/* rejected-batch */'))
+  for (const [profile, entry, source] of [
+    [react, app, 'export default function App(){return <p>Hello</p>}'],
+    [js, main, "document.querySelector('#root').textContent='Hello'"],
+  ] as const) {
+    const h = harness([select(profile), partial, write(put(entry, source)), check, finish])
+    const state = await h.done()
+    assert.equal(state.reason, 'draft_requested')
+    const retry = JSON.parse(JSON.parse(h.requests[2]!).input[0].content)
+    assert.deepEqual(retry.correction.diagnostic, { kind: 'MISSING_ENTRY', path: entry })
+    assert.equal(retry.correction.issue, 'MISSING_ENTRY')
+    assert.equal(retry.ref, null)
+    assert.equal(retry.writesLeft, 2)
+    assert.ok(!h.requests[2]!.includes('rejected-batch'))
+    assert.ok(!JSON.stringify(h.run.projectDraft).includes('rejected-batch'))
+  }
+  const repeated = harness([select(react), partial, partial])
+  assert.equal((await repeated.done()).detail, 'MISSING_ENTRY')
+  assert.equal(repeated.requests.length, 3)
+  assert.equal(repeated.run.projectDraft, undefined)
+})
+
 test('M3 • refused imports leave no files, return locations, and allow one atomic repair', async () => {
   const bad = write(put(app, "// do-not-replay\nimport {Snowflake} from 'lucide-react/icons'"))
   const valid = write(put(app, counter), put('client/app.css', 'button{color:blue}'))

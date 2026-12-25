@@ -1,7 +1,13 @@
 import { posix } from 'node:path'
 import ts from 'typescript'
 import { isBuiltin } from 'node:module'
-import { browserPackage, dependencyLimit, ImportFault, type ImportIssue } from './import-issue.ts'
+import {
+  browserPackage,
+  dependencyLimit,
+  ImportFault,
+  requireEntries,
+  type ImportIssue,
+} from './import-issue.ts'
 import { digest, ensure, fields, sensitive, text } from '../agent/guard.ts'
 
 export const TEMPLATE = 'atom-react-node-v1'
@@ -134,10 +140,7 @@ export function candidate(input: unknown): Candidate {
     paths.add(file.path)
     files.push(file)
   }
-  ensure(
-    templateSpec.entries.every((e) => paths.has(e)),
-    'MISSING_ENTRY',
-  )
+  requireEntries(paths, templateSpec.entries)
   files.sort((a, b) => (a.path < b.path ? -1 : 1))
   for (const file of files) checkImports(file, paths, 'full')
   const inputHash = digest(JSON.stringify([templateSpec, files]))
