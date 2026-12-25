@@ -33,6 +33,16 @@ const tools: Record<string, string> = {
   check_project: '静态检查',
   finish: '结束任务',
 }
+const importLabels = {
+  DEPENDENCY_MANIFEST: 'package.json 需要包含有效的 dependencies 对象',
+  DEPENDENCY_VERSION: '依赖版本只支持完整版本号或带 ^、~ 的版本范围',
+  DEPENDENCY_LIMIT: '依赖清单超过 4 KiB 或包数量超过 8 个',
+  PACKAGE: '当前环境不支持该依赖',
+  MISSING_FILE: '找不到引用的文件',
+  EXTENSION: '本地引用缺少文件扩展名',
+  CSS_RESOURCE: '样式表不支持 @import 或 url()',
+  FORBIDDEN_IMPORT: '该引用方式或路径不在允许范围内',
+}
 const modes = {
   auto: ['智能选择', 'Agent 按需求选择'],
   browser: ['纯前端', 'React 或原生 JS'],
@@ -63,7 +73,7 @@ const failures: Record<string, string> = {
   OUTPUT_LIMIT: '模型输出不完整，建议拆分需求后再试。',
   CONTEXT_HISTORY: '本次修改超出上下文容量，建议减少一次修改的文件数。',
   CREDENTIAL: '检测到疑似凭据，已阻止提交。',
-  IMPORT_DENIED: '草稿引用了当前环境不支持的依赖或文件。',
+  IMPORT_DENIED: '文件引用检查未通过，请查看执行摘要。',
   expired: '任务超时，请拆分需求后再试。',
   no_progress: '连续操作没有进展，任务已停止。',
 }
@@ -128,7 +138,9 @@ function Message({
           <ol>
             {Array.from({ length: p.turns }, (_, index) => {
               const turn = index + 1
-              const tool = p.tools?.find((t) => t.turn === turn)?.tool
+              const step = p.tools?.find((t) => t.turn === turn)
+              const tool = step?.tool
+              const issue = step?.diagnostic
               const correction = p.corrections?.find((c) => c.turn === turn)
               return (
                 <li key={turn}>
@@ -143,6 +155,25 @@ function Message({
                     : correction
                       ? '请求模型纠正输出 · ' + correction.issue
                       : '未完成工具调用'}
+                  {step?.code && (
+                    <div className="step-error">
+                      {issue ? (
+                        <>
+                          {importLabels[issue.kind]}
+                          {issue.specifier && <code> {issue.specifier}</code>}
+                          <div>
+                            {issue.path}
+                            {issue.line && issue.column
+                              ? ` · 第 ${issue.line} 行，第 ${issue.column} 列`
+                              : null}
+                          </div>
+                        </>
+                      ) : (
+                        (failures[step.code] ?? step.code)
+                      )}
+                      {step.repairRequested && <div>本次未写入，已请求模型修复</div>}
+                    </div>
+                  )}
                 </li>
               )
             })}

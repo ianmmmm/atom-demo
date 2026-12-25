@@ -225,6 +225,47 @@ test('B1-05 • offline HTTP fixture: clarify, save, fail safely, manually retry
   assert.deepEqual(errors, [])
 })
 
+test(
+  'M3-06 • repair a missing npm version by changing only package.json',
+  {
+    skip: process.env.M3_REGISTRY_TEST !== '1',
+  },
+  async (t) => {
+    const { db, worker, service, requests, builds } = await unifiedFixture({
+      publicGeneration: true,
+      choose: () => 'react-ts-v1',
+      browserSource: `import {clsx} from 'clsx'
+      export default function App(){return <p className={clsx("ready", "pinned")}>Version check</p>}`,
+      browserManifest: {
+        initial: '{"dependencies":{"clsx":"^99999.0.0"}}',
+        repair: '{"dependencies":{"clsx":"2.1.0"}}',
+      },
+    })
+    const { page, button, host, errors } = await workbench(t, service)
+    t.after(async () => db.close())
+    worker.start()
+    await page.goto('https://' + host)
+    await page.getByLabel('应用需求').fill('使用 React 和 clsx 2.1.0 显示版本测试')
+    await button('发送').click()
+    const preview = page.frameLocator('iframe').locator('p.ready.pinned')
+    await preview.waitFor({ timeout: 40000 })
+    assert.equal(requests.length, 6)
+    assert.match(requests[3]!.check?.diagnostic ?? '', /^NPM_VERSION clsx/)
+    assert.deepEqual(requests[5]!.check?.resolved, { clsx: '2.1.0' })
+    await button('采用为 V1').click()
+    await button('确认采用').click()
+    await page.getByText('V1 · 正式使用').waitFor()
+    await page.reload()
+    await preview.waitFor()
+    await button('源码').click()
+    await page.locator('.branch button[title="package.json"]').click()
+    await page.locator('.listing').filter({ hasText: '2.1.0' }).waitFor()
+    assert.deepEqual(builds, [])
+    assert.equal(requests.length, 6)
+    assert.deepEqual(errors, [])
+  },
+)
+
 test('B3-04 • leave while a synthetic model is pending, reopen React preview and adopt without regeneration', async (t) => {
   const { db, store } = await database('background')
   t.after(async () => db.close())
@@ -476,3 +517,132 @@ test('B3-05-03 • managed data actions, cancellation, reopen, edit and restore 
   assert.deepEqual(builds, [])
   assert.deepEqual(errors, [])
 })
+
+test('M3 • anonymous user retries a failed Christmas game by typing after refresh', async (t) => {
+  const { db, service, worker, requests } = await unifiedFixture({
+    publicGeneration: true,
+    rejectedWrites: 2,
+    choose: () => 'react-ts-v1',
+  })
+  const { page, button, host, errors, posts } = await workbench(t, service)
+  t.after(async () => db.close())
+  worker.start()
+  await page.goto('https://' + host)
+  const goal = '做一个圣诞小游戏'
+  await page.getByLabel('应用需求').fill(goal)
+  await button('发送').click()
+  await button('重新尝试').waitFor({ timeout: 16000 })
+  await page.reload()
+  await page.locator('.steps summary').click()
+  await page.getByText('本次未写入，已请求模型修复').waitFor()
+  assert.equal(await page.locator('.step-error').count(), 2)
+  const details = await page.locator('.steps').innerText()
+  assert.match(details, /写入文件/)
+  assert.match(details, /lucide-react\/icons/)
+  assert.match(details, /client\/App.tsx · 第 2 行/)
+  assert(!details.includes('未完成工具调用'))
+  await page.getByLabel('继续对话').fill('重试任务')
+  await button('发送').click()
+  await page.frameLocator('iframe').getByText('Browser fixture').waitFor({ timeout: 16000 })
+  assert.equal(posts(), 2)
+  assert.equal(requests[3]!.input.goal, goal)
+  assert.equal(requests[3]!.input.recentAttempts?.[0]?.failure?.code, 'IMPORT_DENIED')
+  assert.deepEqual(errors, [])
+})
+
+test(
+  'M3-05 • real npm packages render, respond and reopen after adoption',
+  {
+    skip: process.env.M3_REGISTRY_TEST !== '1',
+  },
+  async (t) => {
+    const { db, service, worker, calls, builds } = await unifiedFixture({
+      publicGeneration: true,
+      choose: () => 'react-ts-v1',
+      browserSource: `import {useState} from 'react'
+      import {Snowflake} from 'lucide-react'
+      import {clsx} from 'clsx'
+      export default function App(){
+        const [n,set]=useState(0)
+        return <button className={clsx('snow',n>0 && 'clicked')} onClick={()=>set(n+1)}><Snowflake/>Snow {n}</button>
+      }`,
+    })
+    const { page, button, host, errors, posts } = await workbench(t, service)
+    t.after(async () => db.close())
+    worker.start()
+    await page.goto('https://' + host)
+    await page.getByLabel('应用需求').fill('用 React 做一个雪花计数按钮')
+    await button('发送').click()
+    const frame = page.frameLocator('iframe')
+    const icon = frame.locator('button.snow svg')
+    await icon.waitFor({ timeout: 40000 })
+    await icon.click()
+    await frame.locator('button.clicked').filter({ hasText: 'Snow 1' }).waitFor()
+    await button('采用为 V1').click()
+    await button('确认采用').click()
+    await page.getByText('V1 · 正式使用').waitFor()
+    await page.reload()
+    await icon.waitFor()
+    assert.equal(posts(), 1)
+    assert.equal(calls.length, 4)
+    assert.deepEqual(builds, [])
+    assert.deepEqual(errors, [])
+  },
+)
+
+test(
+  'M3-07 • dependency upgrade, restore V1 as V3, then edit from the restored lock',
+  {
+    skip: process.env.M3_REGISTRY_TEST !== '1',
+  },
+  async (t) => {
+    const { db, worker, service, requests } = await unifiedFixture({
+      publicGeneration: true,
+      choose: () => 'react-ts-v1',
+      browserSource: `import {clsx} from 'clsx'
+      export default function App(){return <p className={clsx('test','ready')}>Pinned</p>}`,
+      browserManifest: {
+        initial: '{"dependencies":{"clsx":"2.1.0"}}',
+        repair: '{"dependencies":{"clsx":"2.1.0"}}',
+        upgrade: '{"dependencies":{"clsx":"2.1.1"}}',
+      },
+    })
+    const { page, button, host, errors, posts } = await workbench(t, service)
+    t.after(async () => db.close())
+    worker.start()
+    await page.goto('https://' + host)
+    const build = async (goal: string, version: number) => {
+      await page.getByLabel(version === 1 ? '应用需求' : '继续对话').fill(goal)
+      await button('发送').click()
+      await button('采用为 V' + version).click({ timeout: 30000 })
+      await button('确认采用').click()
+      await page.getByText('V' + version + ' · 正式使用').waitFor()
+      await page.frameLocator('iframe').locator('p.test.ready').waitFor()
+    }
+    const lock = async (version: string) => {
+      await button('源码').click()
+      await page.locator('.branch button[title="atom-lock.json"]').click()
+      await page.locator('.listing').filter({ hasText: 'sha512-' }).waitFor()
+      assert.ok((await page.locator('.listing').innerText()).includes(version))
+      await button('预览').click()
+    }
+    await build('用 React 和 clsx 2.1.0 显示段落', 1)
+    await lock('2.1.0')
+    await build('升级 clsx', 2)
+    await lock('2.1.1')
+    const count = requests.length
+    await page.getByText('V1 · 历史版本').click()
+    await button('恢复到此版本').click()
+    await button('确认恢复').click()
+    await page.getByText('V3 · 正式使用').waitFor()
+    await page.reload()
+    await lock('2.1.0')
+    assert.equal(requests.length, count)
+    await build('修改排版，保留版本', 4)
+    assert.deepEqual(requests[count]!.baseVersions, { clsx: '2.1.0' })
+    assert.deepEqual(requests.at(-1)!.check?.resolved, { clsx: '2.1.0' })
+    await lock('2.1.0')
+    assert.equal(posts(), 3)
+    assert.deepEqual(errors, [])
+  },
+)

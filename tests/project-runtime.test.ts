@@ -351,3 +351,162 @@ test('B1 • context overflow and cancellation discard pending snapshots', async
   assert.equal((await end).reason, 'cancelled')
   assert.equal(cancelled.run.projectDraft, undefined)
 })
+
+test('M3 • refused imports leave no files, return locations, and allow one atomic repair', async () => {
+  const bad = write(put(app, "// do-not-replay\nimport {Snowflake} from 'lucide-react/icons'"))
+  const valid = write(put(app, counter), put('client/app.css', 'button{color:blue}'))
+  const h = harness([select(react), bad, valid, check, finish])
+  const state = await h.done()
+  assert.equal(state.reason, 'draft_requested', JSON.stringify(state))
+  const retry = JSON.parse(JSON.parse(h.requests[2]!).input[0].content)
+  assert.deepEqual(retry.correction.diagnostic, {
+    path: app,
+    kind: 'PACKAGE',
+    line: 2,
+    column: 25,
+    specifier: 'lucide-react/icons',
+  })
+  assert.equal(retry.ref, null)
+  assert.equal(retry.writesLeft, 2)
+  assert(!h.requests[2]!.includes('do-not-replay'))
+  assert.equal(state.events.find((e) => e.failureCode)?.tool, 'write_files')
+  assert(!JSON.stringify(h.run.projectDraft).includes('lucide-react/icons'))
+  const loop = harness([select(react), bad, bad, valid])
+  assert.equal((await loop.done()).detail, 'IMPORT_DENIED')
+  assert.equal(loop.requests.length, 3)
+  assert.equal(loop.run.projectDraft, undefined)
+})
+
+test('M3 • local reference diagnostics distinguish missing files and extensions from hard refusals', async () => {
+  for (const [code, reason, repair] of [
+    ["import './Snow'", 'EXTENSION', true],
+    ["import './Snow.tsx'", 'MISSING_FILE', true],
+    ["import '../server/api.ts'", 'FORBIDDEN_IMPORT', false],
+    ["import '../../outside.ts'", 'FORBIDDEN_IMPORT', false],
+    ["import('data:text/javascript,hidden')", 'FORBIDDEN_IMPORT', false],
+    ["import 'node:fs'", 'FORBIDDEN_IMPORT', false],
+  ] as const) {
+    const h = harness([select(react), write(put(app, code)), write(put(app, code))])
+    const status = await h.done()
+    const event = status.events.find((e) => e.failureCode)
+    assert.equal(event?.importIssue?.kind, reason)
+    assert.equal(status.turns, repair ? 3 : 2)
+    assert.equal(status.detail, 'IMPORT_DENIED')
+    if (!repair) assert.equal(event?.importIssue?.specifier, undefined)
+  }
+  const css = harness([
+    select(react),
+    write(
+      put(app, counter),
+      put('client/app.css', 'body{background:url(https://example.invalid/hidden)}'),
+    ),
+    write(put(app, counter), put('client/app.css', 'body{}')),
+    check,
+    finish,
+  ])
+  const status = await css.done()
+  assert.equal(status.reason, 'draft_requested')
+  assert.equal(status.events.find((e) => e.failureCode)?.importIssue?.kind, 'CSS_RESOURCE')
+  assert(!css.requests[2]!.includes('example.invalid'))
+})
+
+test('M3 • full-stack imports can be corrected but too few turns never trigger another request', async () => {
+  const files = samples.todo.files.map((f) => put(f.path, f.source))
+  const missing = write(
+    ...files.map((f) => (f.path === app ? put(app, "import './missing.tsx'") : f)),
+  )
+  const full = harness([select(fullStack), missing, write(...files), check, finish])
+  assert.equal((await full.done()).reason, 'draft_requested')
+  assert.equal(
+    JSON.parse(JSON.parse(full.requests[2]!).input[0].content).correction.diagnostic.kind,
+    'MISSING_FILE',
+  )
+  const late = harness([select(react), read(null), read(null), write(put(app, "import './Game'"))])
+  const result = await late.done()
+  assert.equal(result.detail, 'IMPORT_DENIED')
+  assert.equal(late.requests.length, 4)
+  assert.equal(result.events.find((e) => e.failureCode)?.repairRequested, false)
+})
+
+test('M3 • drop optional attempts oldest first under context pressure without trimming the goal', async () => {
+  const recentAttempts = [
+    { goal: 'first-attempt', state: 'failed' },
+    { goal: 'recent-attempt', state: 'failed' },
+  ]
+  const stop: Step = () => [
+    'finish',
+    { outcome: 'stopped', ref: null, reason: 'other', message: null },
+  ]
+  const h = harness([stop], { goal, recentAttempts }, undefined, {
+    context: { budget: 1, measure: (body) => (body.includes('first-attempt') ? 2 : 1) },
+  })
+  assert.equal((await h.done()).reason, 'stopped')
+  const data = JSON.parse(JSON.parse(h.requests[0]!).input[1].content)
+  assert.deepEqual(data.recentAttempts, [recentAttempts[1]])
+  assert.equal(data.goal, goal)
+  assert.equal(recentAttempts.length, 2)
+})
+
+test('M3-06 • declaration and inferred imports survive reopen, version-only edits invalidate evidence', async () => {
+  const packageFile = (version: string) =>
+    put('package.json', JSON.stringify({ dependencies: { clsx: version, unused: '~1.2.3' } }))
+  const source = put(
+    app,
+    `import {clsx} from 'clsx'
+ import {Snowflake} from 'lucide-react'
+ export default function App(){return <Snowflake className={clsx('snow')}/>}`,
+  )
+  const first = harness([select(react), write(source, packageFile('2.1.0')), check, finish])
+  assert.equal((await first.done()).reason, 'draft_requested')
+  const deps = [
+    { name: 'clsx', requested: '2.1.0', imported: true },
+    { name: 'lucide-react', requested: null, imported: true },
+    { name: 'unused', requested: '~1.2.3', imported: false },
+  ]
+  const state = (body: string) => JSON.parse(JSON.parse(body).input[0].content)
+  assert.deepEqual(state(first.requests[2]!).dependencies, deps)
+  const saved = first.run.projectDraft!
+  const next = harness(
+    [write(packageFile('^2.1.1')), check, finish],
+    { goal: '升级依赖' },
+    { ...saved, materials },
+  )
+  assert.equal((await next.done()).reason, 'draft_requested')
+  assert.deepEqual(state(next.requests[0]!).dependencies, deps)
+  assert.notEqual(saved.candidate.inputHash, next.run.projectDraft!.candidate.inputHash)
+  assert.deepEqual(
+    next.run.projectDraft!.changes.map((c) => c.path),
+    ['package.json'],
+  )
+  const draft = await ProjectDraft.open('repair', saved.candidate, undefined, react)
+  const ref = draft.ref!
+  draft.check(ref)
+  await draft.write({
+    baseRef: ref,
+    changes: [{ op: 'delete', path: 'package.json', source: null }],
+  })
+  assert.deepEqual(draft.dependencies, [{ ...deps[0], requested: null }, deps[1]])
+  assert.throws(() => draft.finish(draft.ref!), /UNCHECKED/)
+})
+
+test('M3-06 • invalid version is correctable, forbidden manifest fields never become draft files', async () => {
+  const file = put(main, "import 'clsx'")
+  const bad = put('package.json', '{"dependencies":{"clsx":"latest"}}')
+  const valid = put('package.json', '{"dependencies":{"clsx":"^2.1.0"}}')
+  const run = harness([select(js), write(file, bad), write(file, valid), check, finish])
+  assert.equal((await run.done()).reason, 'draft_requested')
+  const state = JSON.parse(JSON.parse(run.requests[2]!).input[0].content)
+  assert.equal(state.ref, null)
+  assert.equal(state.writesLeft, 2)
+  assert.equal(state.correction.diagnostic.kind, 'DEPENDENCY_VERSION')
+  assert.equal(state.correction.diagnostic.specifier, 'clsx')
+  const denied = harness([
+    select(js),
+    write(file, put('package.json', '{"dependencies":{},"scripts":{"postinstall":"no"}}')),
+  ])
+  assert.equal((await denied.done()).detail, 'IMPORT_DENIED')
+  assert.equal(denied.requests.length, 2)
+  assert.equal(denied.run.projectDraft, undefined)
+  const full = await ProjectDraft.open('full')
+  await assert.rejects(full.write({ baseRef: null, changes: [valid] }), /INVALID_PATH/)
+})

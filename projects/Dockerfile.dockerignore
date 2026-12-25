@@ -12,6 +12,7 @@ projects/browser.test.ts
 !server/agent/*.ts
 !server/cloud.ts
 !server/execution/candidate.ts
+!server/execution/import-issue.ts
 !server/execution/collection.ts
 !shared/*.ts
 !validation/m2/a1/client/*

@@ -454,3 +454,60 @@ test('B3-05-05 • a live edit of the same field blocks transfer, unrelated fiel
     { ...before, name: 'Pencil', count: 5 },
   ])
 })
+
+test('M3 • same-base retry and follow-up see safe project history across worker restarts', async (t) => {
+  const { db, store, worker, owner, requests, createWorker } = await unifiedFixture({
+    rejectedWrites: 4,
+    choose: () => 'react-ts-v1',
+  })
+  const next = createWorker()
+  t.after(async () => {
+    await worker.close()
+    await next.close()
+    await db.close()
+  })
+  const goal = '使用 React 做一个圣诞小游戏'
+  const first = await worker.submit(owner, { ...submit('auto'), goal })
+  const projectId = first.projectId
+  await expectState(store, owner, projectId, 'failed')
+  await worker.close()
+  const initial = await store.timeline(owner, projectId, 0)
+  assert.equal(initial.project.latest, null)
+  assert(!JSON.stringify(initial).includes('rejected-canary'))
+  assert.equal(requests.length, 3)
+  const prior = { projectId, baseId: null, revision: 0 }
+  const button = await next.submit(owner, {
+    ...prior,
+    requestId: randomUUID(),
+    retryOf: first.runId,
+  })
+  await expectState(store, owner, projectId, 'failed')
+  const input = requests[3]!.input
+  assert.equal(input.goal, goal)
+  assert.equal(input.recentAttempts?.[0]?.failure?.code, 'IMPORT_DENIED')
+  assert(!JSON.stringify(input).includes('rejected-canary'))
+  const follow = '不用第三方库，再试一次'
+  await next.submit(owner, { ...prior, requestId: randomUUID(), goal: follow })
+  await expectState(store, owner, projectId, 'saved')
+  const savedInput = requests[6]!.input
+  assert.equal(savedInput.goal, follow)
+  assert.equal(savedInput.recentAttempts?.length, 1)
+  assert.equal(savedInput.recentAttempts?.[0]?.goal, goal)
+  assert.equal(savedInput.recentAttempts?.[0]?.failure?.tool, 'write_files')
+  assert(!JSON.stringify(savedInput).includes('rejected-canary'))
+  const created = await store.timeline(owner, projectId, 0)
+  assert(created.project.latest)
+  const latest = { projectId, baseId: created.project.latest, revision: 1 }
+  await assert.rejects(
+    next.submit(owner, { ...latest, requestId: randomUUID(), retryOf: button.runId }),
+    /RETRY/,
+  )
+  const start = requests.length
+  await next.submit(owner, { ...latest, requestId: randomUUID(), goal: '换个标题' })
+  await expectState(store, owner, projectId, 'saved')
+  assert.equal(requests[start]!.input.recentAttempts, undefined)
+  const other = requests.length
+  const fresh = await next.submit(owner, submit('browser'))
+  await expectState(store, owner, fresh.projectId, 'saved')
+  assert.equal(requests[other]!.input.recentAttempts, undefined)
+})

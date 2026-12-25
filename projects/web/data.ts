@@ -1,4 +1,5 @@
 import type { Target } from '../submission.ts'
+import type { ImportIssue } from '../../server/execution/import-issue.ts'
 export type Project = {
   target?: Target
   phase?: string
@@ -29,6 +30,7 @@ export type Card = {
   bytes?: number
 }
 export type Snapshot = Card & {
+  evidence?: { npmLock?: import('../npm-lock.ts').NpmLock }
   parent: string | null
   candidate: { files: { path: string; source: string }[] }
 }
@@ -42,7 +44,13 @@ export type Entry = {
     text?: string
     message?: string
     state?: string
-    tools?: { turn: number; tool: string }[]
+    tools?: {
+      turn: number
+      tool: string
+      code?: string
+      diagnostic?: ImportIssue
+      repairRequested?: boolean
+    }[]
     snapshot?: Card
     version?: number
     target?: string

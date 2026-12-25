@@ -1,3 +1,4 @@
+import { ImportFault } from '../execution/import-issue.ts'
 import { fork } from 'node:child_process'
 
 import { fullStack, assertProfile, type Profile } from './profiles.ts'
@@ -118,7 +119,8 @@ async function validate(
       signal?.removeEventListener('abort', cancel)
       if (failure) return reject(failure)
       if (status !== 0 || !reply) return reject(new Fault('PARSER_FAILED'))
-      if (!reply.ok) return reject(new Fault(reply.code))
+      if (!reply.ok)
+        return reject(reply.diagnostic ? new ImportFault(reply.diagnostic) : new Fault(reply.code))
       resolve(reply.inspection)
     })
     child.send({ profile, files }, (err) => {
@@ -129,6 +131,8 @@ async function validate(
   for (const file of result.candidate.files) Object.freeze(file)
   Object.freeze(result.candidate.files)
   Object.freeze(result.candidate)
+  for (const dependency of result.dependencies) Object.freeze(dependency)
+  Object.freeze(result.dependencies)
   for (const item of result.diagnostics) Object.freeze(item)
   Object.freeze(result.diagnostics)
   return Object.freeze({ ...result, ref: digest(scope + ':' + result.candidate.inputHash) })
@@ -176,6 +180,9 @@ export class ProjectDraft {
   }
   get writes() {
     return this.count
+  }
+  get dependencies() {
+    return this.current?.dependencies ?? []
   }
 
   /** Never serve superseded temporary revisions or references from another run. */

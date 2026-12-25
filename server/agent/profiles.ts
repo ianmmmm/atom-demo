@@ -5,13 +5,13 @@ export const profiles = Object.freeze({
   'static-js-v1': {
     title: '原生 JavaScript',
     entry: 'client/main.js',
-    contract: '浏览器 ES 模块，宿主提供 #root。仅 client 下的 .js、.css。无外部包。',
+    contract: '浏览器 ES 模块，宿主提供 #root。仅 client 下的 .js、.css。支持纯前端 npm 包。',
   },
   'react-ts-v1': {
     title: 'React + TypeScript',
     entry: 'client/App.tsx',
     contract:
-      '默认导出无参数 App 组件。client 下 .tsx、.ts、.css，shared 下 .ts。仅 client 可导入 react。无服务端。',
+      '默认导出无参数 App 组件。client 下 .tsx、.ts、.css，shared 下 .ts。仅 client 可导入 react 和纯前端 npm 包。无服务端。',
   },
   [fullStack]: {
     title: 'React + TypeScript + Node.js',

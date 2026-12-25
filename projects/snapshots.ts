@@ -4,6 +4,7 @@ import { digest, ensure, sensitive } from '../server/agent/guard.ts'
 import { assertProfile, type Profile } from '../server/agent/profiles.ts'
 import type { ProjectResult } from '../server/agent/project-tools.ts'
 import type { Sql } from './db.ts'
+import { readLock, type NpmLock } from './npm-lock.ts'
 
 type Stored = {
   id: string
@@ -13,7 +14,7 @@ type Stored = {
   hash: string
   manifest: { path: string; hash: string }[]
   materials: Material[]
-  evidence: ProjectResult['evidence']
+  evidence: ProjectResult['evidence'] & { npmLock?: NpmLock }
   changes: ProjectResult['changes']
 }
 
@@ -24,6 +25,7 @@ export async function loadSnapshot(c: Sql, project: string, id: string) {
   ).rows[0]
   ensure(row, 'NOT_FOUND', 404)
   assertProfile(row.profile)
+  const npmLock = readLock(row.hash, row.evidence.npmLock)
   const blobs = await c.query<{ hash: string; source: string }>(
     'SELECT hash,source FROM b1.blobs WHERE project=$1 AND hash=ANY($2::text[])',
     [project, row.manifest.map((f) => f.hash)],
@@ -46,7 +48,7 @@ export async function loadSnapshot(c: Sql, project: string, id: string) {
     profile: row.profile,
     candidate: { inputHash: row.hash, files },
     materials: requirementSnapshot(row.materials),
-    evidence: row.evidence,
+    evidence: { ...row.evidence, npmLock },
     changes: row.changes,
   } as const
 }
@@ -62,7 +64,7 @@ export interface Baseline {
 }
 
 /** Bind the immutable Run result to the locked base and store new file bytes once per project. */
-export async function saveSnapshot(c: Sql, r: Baseline, s: ProjectResult) {
+export async function saveSnapshot(c: Sql, r: Baseline, s: ProjectResult, npmLock?: NpmLock) {
   const previous = r.base ? await loadSnapshot(c, r.project, r.base) : undefined
   const { profile, candidate, evidence, baseHash } = s
   ensure(
@@ -106,7 +108,7 @@ export async function saveSnapshot(c: Sql, r: Baseline, s: ProjectResult) {
       candidate.inputHash,
       JSON.stringify(manifest),
       JSON.stringify(materials),
-      JSON.stringify(evidence),
+      JSON.stringify({ ...evidence, npmLock }),
       JSON.stringify(s.changes),
     ],
   )

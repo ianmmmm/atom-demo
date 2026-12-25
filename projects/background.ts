@@ -9,7 +9,8 @@ import type { AgentConfig } from '../server/agent/service.ts'
 import type { Bundle } from '../server/execution/direct/artifact.ts'
 import { managed } from './managed.ts'
 import { buildManaged } from './managed-build.ts'
-import { bundleFrontend } from './frontend.ts'
+import { checkFrontend, DependencyFault } from './frontend.ts'
+import { readLock, selectedVersions, type NpmLock } from './npm-lock.ts'
 import { ProjectStore, type Lease } from './store.ts'
 
 /** Public pairing code. Only a valid HttpOnly session proves control of the browser. */
@@ -115,6 +116,8 @@ export class Background {
     let parked = false
     let cursor = 0
     let bundle: Bundle | undefined
+    let npmLock: NpmLock | undefined
+    const baseLock = saved.base?.evidence.npmLock
     const update = async (set: string, values: unknown[] = []) => {
       const ok = await this.store.withJob(job, async (c) => {
         await c.query(
@@ -173,6 +176,7 @@ export class Background {
       {
         resumeId: id,
         base: saved.base,
+        baseVersions: baseLock ? selectedVersions(baseLock.entries) : undefined,
         auto,
         browserOnly: saved.target === 'browser',
         collections: full || auto,
@@ -214,14 +218,37 @@ export class Background {
             return outcome
           }
           await update(",phase='build'")
+          const replay = readLock(source.inputHash, saved.replies[cursor - 1]?.npmLock)
+          let checked: Awaited<ReturnType<typeof checkFrontend>>
           try {
-            bundle = await bundleFrontend(source, signal)
-            return { ok: true }
-          } catch {
+            checked = await checkFrontend(source, signal, false, replay ?? npmLock ?? baseLock)
+          } catch (error) {
+            if (signal.aborted || replay) throw error
+            if (error instanceof DependencyFault)
+              return {
+                ok: false,
+                diagnostic:
+                  [error.code, error.packageName].filter(Boolean).join(' ') +
+                  ': check imports and package.json constraints. Repair and recheck without dropping user requirements.',
+              }
             return {
               ok: false,
               diagnostic: 'BROWSER_BUILD_FAILED: verify entry, exports, CSS and relative imports.',
             }
+          }
+          ensure(!replay || checked.lock?.buildHash === replay.buildHash, 'NPM_LOCK')
+          if (checked.lock && !replay) {
+            // A resumed check must use exactly the versions already reported to the model.
+            await update(",replies=jsonb_set(replies,ARRAY[$2::text,'npmLock'],$3::jsonb)", [
+              String(cursor - 1),
+              JSON.stringify(checked.lock),
+            ])
+          }
+          npmLock = checked.lock
+          bundle = checked.bundle
+          return {
+            ok: true,
+            ...(Object.keys(checked.resolved).length ? { resolved: checked.resolved } : {}),
           }
         },
       },
@@ -234,7 +261,7 @@ export class Background {
       void run.start()
       await run.finished
       if (!this.closed && !parked)
-        await this.store.complete(owner, run, 'cloud', { bundle, worker })
+        await this.store.complete(owner, run, 'cloud', { bundle, worker, npmLock })
     } finally {
       clearInterval(pulse)
     }

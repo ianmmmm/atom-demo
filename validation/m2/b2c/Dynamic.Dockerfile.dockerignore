@@ -2,6 +2,7 @@
 !package.json
 !package-lock.json
 !server/agent/guard.ts
+!server/execution/import-issue.ts
 !server/execution/candidate.ts
 !server/execution/collection.ts
 !server/execution/direct/*

@@ -19,6 +19,7 @@ export function runWorker(
   )
   return new Promise((resolve, reject) => {
     const child = fork(file, ['--' + kind], {
+      serialization: compiler ? 'advanced' : 'json',
       env: { GOMEMLIMIT: '120MiB', GOMAXPROCS: '1' },
       execArgv: ['--max-old-space-size=128', ...(dev ? ['--import', 'tsx'] : [])],
       stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
@@ -27,10 +28,19 @@ export function runWorker(
     const abort = () => {
       child.kill('SIGKILL')
     }
-    const timer = setTimeout(abort, compiler ? 30000 : 8000)
+    const started = Date.now()
+    let timer = setTimeout(abort, compiler ? 30000 : 8000)
     signal.addEventListener('abort', abort, { once: true })
     let reply: unknown
-    child.once('message', (data: unknown) => {
+    let extended = false
+    child.on('message', (data: unknown) => {
+      // Only the trusted compiler can signal its first registry request. Bound total wall time.
+      if (compiler && data === 'npm-start' && !extended) {
+        extended = true
+        clearTimeout(timer)
+        timer = setTimeout(abort, Math.max(0, started + 60000 - Date.now()))
+        return
+      }
       reply = data
     })
     child.once('error', abort)

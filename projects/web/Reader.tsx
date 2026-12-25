@@ -21,6 +21,13 @@ function Glyph({ icon }: { icon: keyof typeof paths }) {
 }
 const marks = { added: 'A', modified: 'M', deleted: 'D' }
 const jsTS = js.configure({ dialect: 'ts jsx' })
+const lockPath = 'atom-lock.json'
+
+/** Expose the verified lock as a read-only listing, never as an editable project source. */
+function lockText(snapshot?: Snapshot) {
+  const lock = snapshot?.evidence?.npmLock
+  return lock ? JSON.stringify({ format: lock.format, packages: lock.entries }, null, 2) : undefined
+}
 
 /** Tokenize as inert text. A listing failure cannot load or evaluate user code. */
 function tokens(path: string, text: string) {
@@ -254,10 +261,14 @@ export function Reader({
   const files = snapshot.candidate.files
   const paths = [
     ...files.map((f) => f.path),
+    ...(snapshot.evidence?.npmLock ? [lockPath] : []),
     ...snapshot.changes.filter((c) => c.kind === 'deleted').map((c) => c.path),
   ].sort()
-  const after = files.find((f) => f.path === path)?.source
-  const before = parent?.candidate.files.find((f) => f.path === path)?.source
+  const after = path === lockPath ? lockText(snapshot) : files.find((f) => f.path === path)?.source
+  const before =
+    path === lockPath
+      ? lockText(parent)
+      : parent?.candidate.files.find((f) => f.path === path)?.source
   const ready = !snapshot.parent || !!parent
   const mode = diff || after === undefined
   const copy = async () => {
@@ -313,7 +324,7 @@ export function Reader({
           <div className="explorer">
             <nav aria-label="工程文件">
               <h3>
-                文件 <span>{files.length}</span>
+                文件 <span>{files.length + Number(!!snapshot.evidence?.npmLock)}</span>
               </h3>
               <Tree paths={paths} selected={path} choose={choose} snapshot={snapshot} />
             </nav>
@@ -366,7 +377,11 @@ export function Reader({
           </div>
           <footer>
             <Icon name="safety" />
-            {trial ? '静态检查通过 · 工程快照' : '静态检查通过 · 尚未构建或运行'}
+            {path === lockPath
+              ? '构建时锁定的依赖 · 平台生成'
+              : trial
+                ? '静态检查通过 · 工程快照'
+                : '静态检查通过 · 尚未构建或运行'}
             <span>UTF-8　只读</span>
           </footer>
         </>

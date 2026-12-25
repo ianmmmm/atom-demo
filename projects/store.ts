@@ -1,11 +1,12 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { digest, ensure, identifier, sensitive } from '../server/agent/guard.ts'
-import type { Input } from '../server/agent/context.ts'
+import type { Attempt, Input } from '../server/agent/context.ts'
 import type { Run, Task } from '../server/agent/runtime.ts'
 import type { ProjectBase } from '../server/agent/project-tools.ts'
 import type { Database, Sql } from './db.ts'
 import { managed, managedApi } from './managed.ts'
 import { persistBundle } from './dynamic.ts'
+import { readLock, type NpmLock } from './npm-lock.ts'
 import type { Bundle } from '../server/execution/direct/artifact.ts'
 import { loadSnapshot, saveSnapshot, type Baseline } from './snapshots.ts'
 import { fullStack, type Profile } from '../server/agent/profiles.ts'
@@ -31,6 +32,7 @@ type Status =
   | 'unsupported'
   | 'stopped'
 type Row = Baseline & {
+  retry_of: string | null
   task: string
   deadline: Date
   state: Status
@@ -40,7 +42,7 @@ type Row = Baseline & {
 }
 type Prepare<T> = (task: Task, input: Input, base?: ProjectBase) => T
 export type Lease = { run: string; owner: string; worker: string }
-export type Checkpoint = { input: string; raw: string; issue?: string }
+export type Checkpoint = { input: string; raw: string; issue?: string; npmLock?: NpmLock }
 /** Fence all background writes, including completion, against a newer worker. */
 async function fence(c: Sql, id: string, worker: string) {
   const hit = await c.query(
@@ -107,6 +109,58 @@ async function findRun(c: Sql, owner: string, id: string) {
     .rows[0]
   ensure(r, 'NOT_FOUND', 404)
   return r
+}
+
+const retryable = ['failed', 'cancelled', 'interrupted', 'stopped']
+const retryCommand =
+  /^(?:请\s*)?(?:重试(?:上次)?(?:任务)?|重新尝试|再试(?:一次|一下)|继续(?:上次任务|生成)?|retry|continue)[。！!.]*$/iu
+
+/** Only prior results on the locked revision are eligible. Never replay code or user-supplied history. */
+async function previousAttempts(
+  c: Sql,
+  owner: string,
+  project: string,
+  revision: number,
+  retryTask?: string | null,
+) {
+  const { rows } = await c.query<{
+    id: string
+    goal: string
+    state: Status
+    task: string
+    question: string | null
+    reply: string | null
+    payload: { reason?: string; message?: string; tools?: NonNullable<Attempt['failure']>[] }
+  }>(
+    `SELECT r.id,r.goal,r.state,r.task,r.question,r.reply,e.payload
+       FROM b1.events e JOIN b1.runs r ON r.project=e.project AND r.id=e.run
+      WHERE r.owner=$1 AND r.project=$2 AND r.revision=$3
+        AND e.payload->>'kind'='result' AND e.payload->>'state' IN
+          ('failed','cancelled','interrupted','stopped','unsupported')
+      ORDER BY (r.task=$4::uuid) DESC, e.seq DESC LIMIT 8`,
+    [owner, project, revision, retryTask ?? null],
+  )
+  return rows
+}
+
+/** Keep the latest outcome of each distinct attempt and clip optional history before model metering. */
+function summarizeAttempts(rows: Awaited<ReturnType<typeof previousAttempts>>): Attempt[] {
+  const unique = new Map<string, Attempt>()
+  for (const row of rows) {
+    const key = JSON.stringify([row.goal, row.question, row.reply])
+    if (unique.has(key)) continue
+    const failure = row.payload.tools?.findLast((t) => !!t.code)
+    unique.set(key, {
+      goal: row.goal,
+      state: row.state,
+      ...(row.reply && row.question ? { question: row.question, answer: row.reply } : {}),
+      ...(row.payload.reason ? { reason: row.payload.reason } : {}),
+      ...(row.payload.message ? { message: row.payload.message } : {}),
+      ...(failure ? { failure } : {}),
+    })
+    if (unique.size === 3) break
+  }
+  return [...unique.values()].reverse()
 }
 
 /** All service instances acquire locks in owner, project, run order. No model I/O inside SQL. */
@@ -247,6 +301,10 @@ export class ProjectStore {
           ? { clarification: { question: r.question, answer: r.reply } }
           : {}),
       }
+      if (this.unified) {
+        const prior = await previousAttempts(c, job.owner, r.project, r.revision, r.retry_of)
+        if (prior.length) input.recentAttempts = summarizeAttempts(prior)
+      }
       const target = await this.target(c, r.project)
       ensure(!base || (target !== 'auto' && accepts(target, base.profile)), 'TARGET')
       return {
@@ -353,13 +411,18 @@ export class ProjectStore {
         ensure(claimed.rows.length, 'REPLY', 409)
       } else {
         ensure(!current, 'BUSY', 409)
-        if ('retryOf' in action) {
-          const old = await findRun(c, owner, action.retryOf)
+        let retryRun = 'retryOf' in action ? action.retryOf : undefined
+        if (this.unified && 'goal' in action && retryCommand.test(action.goal.trim())) {
+          const [previous] = await previousAttempts(c, owner, id, p.revision)
+          if (previous && retryable.includes(previous.state)) retryRun = previous.id
+        }
+        if (retryRun) {
+          const old = await findRun(c, owner, retryRun)
           ensure(
             old.project === id &&
               old.revision === p.revision &&
               old.base === p.latest &&
-              ['failed', 'cancelled', 'interrupted', 'stopped'].includes(old.state),
+              retryable.includes(old.state),
             'RETRY',
             409,
           )
@@ -369,7 +432,10 @@ export class ProjectStore {
               old.reply && old.question ? { question: old.question, answer: old.reply } : undefined,
           }
           retryOf = old.task
-        } else input = { goal: action.goal }
+        } else {
+          ensure('goal' in action, 'RETRY', 409)
+          input = { goal: action.goal }
+        }
       }
       const base = p.latest ? await loadSnapshot(c, id, p.latest) : undefined
       ensure((base?.materials.length ?? 0) + (input.clarification ? 2 : 1) <= 128, 'CAPACITY', 429)
@@ -448,7 +514,7 @@ export class ProjectStore {
     owner: string,
     run: Run,
     origin?: 'sample' | 'cloud',
-    reviewed?: { bundle: Bundle | undefined; worker?: string },
+    reviewed?: { bundle: Bundle | undefined; worker?: string; npmLock?: NpmLock },
   ) {
     const status = run.status()
     ensure(run.ended && 'reason' in status, 'NOT_ENDED')
@@ -501,9 +567,16 @@ export class ProjectStore {
               'NOT_APPROVED',
             )
         }
-        snapshot = await saveSnapshot(c, current, run.projectDraft)
+        const sourceHash = run.projectDraft.candidate.inputHash
+        const npmLock = readLock(sourceHash, reviewed?.npmLock)
+        ensure(
+          !npmLock ||
+            (run.projectDraft.profile !== fullStack && reviewed?.bundle?.api === 'browser-only'),
+          'NPM_LOCK',
+        )
+        snapshot = await saveSnapshot(c, current, run.projectDraft, npmLock)
         if (reviewed)
-          await persistBundle(c, row.project, run.projectDraft.candidate.inputHash, reviewed.bundle)
+          await persistBundle(c, row.project, npmLock?.buildHash ?? sourceHash, reviewed.bundle)
         state = 'saved'
       } else if (answer) {
         ensure(!sensitive(answer.message), 'CREDENTIAL')
@@ -519,7 +592,15 @@ export class ProjectStore {
         [run.id, state, run.task.used, state === 'waiting' ? answer!.message : null, owner],
       )
       ensure(update.rows.length, 'LEASE_EXPIRED', 409)
-      const tools = status.events.filter((e) => e.tool).map((e) => ({ turn: e.turn, tool: e.tool }))
+      const tools = status.events
+        .filter((e) => e.tool)
+        .map((e) => ({
+          turn: e.turn,
+          tool: e.tool,
+          ...(e.failureCode
+            ? { code: e.failureCode, diagnostic: e.importIssue, repairRequested: e.repairRequested }
+            : {}),
+        }))
       await append(c, current, {
         kind: 'result',
         origin: status.turns ? origin : 'platform',

@@ -1,6 +1,8 @@
 import { posix } from 'node:path'
 import ts from 'typescript'
-import { digest, ensure, fields, text } from '../agent/guard.ts'
+import { isBuiltin } from 'node:module'
+import { browserPackage, dependencyLimit, ImportFault, type ImportIssue } from './import-issue.ts'
+import { digest, ensure, fields, sensitive, text } from '../agent/guard.ts'
 
 export const TEMPLATE = 'atom-react-node-v1'
 export const templateSpec = Object.freeze({
@@ -40,42 +42,76 @@ function sourceFile(value: unknown): Source {
   return Object.freeze({ path, source })
 }
 
-/** Check direct dependency edges only. A2 must independently restrict resolution and isolate execution. */
-function imports(file: Source, paths: Set<string>): void {
+/** Check direct edges of a virtual project. A rejected import never reaches the bundler. */
+export function checkImports(
+  file: Source,
+  paths: Set<string>,
+  mode: 'full' | 'react' | 'js',
+  imports?: Set<string>,
+): void {
   const { path, source } = file
+  const reject = (offset: number, kind: ImportIssue['kind'], specifier?: string): never => {
+    const lines = source.slice(0, offset).split(/\r\n|[\r\n\u2028\u2029]/)
+    throw new ImportFault({
+      path,
+      line: lines.length,
+      column: lines.at(-1)!.length + 1,
+      kind,
+      ...(specifier && specifier.length <= 128 && !sensitive(specifier) ? { specifier } : {}),
+    })
+  }
   if (path.endsWith('.css')) {
-    ensure(!/@import\b|url\s*\(/i.test(source), 'IMPORT_DENIED')
+    const hit = /@import\b|url\s*\(/i.exec(source)
+    if (hit) reject(hit.index, 'CSS_RESOURCE')
     return
   }
   const ast = ts.createSourceFile(path, source, ts.ScriptTarget.Latest)
-  ensure(
-    !ast.referencedFiles.length &&
-      !ast.typeReferenceDirectives.length &&
-      !ast.libReferenceDirectives.length &&
-      !ast.hasNoDefaultLib,
-    'IMPORT_DENIED',
-  )
+  const directive =
+    ast.referencedFiles[0] ?? ast.typeReferenceDirectives[0] ?? ast.libReferenceDirectives[0]
+  if (directive || ast.hasNoDefaultLib) reject(directive?.pos ?? 0, 'FORBIDDEN_IMPORT')
   const layer = path.split('/')[0]!
-  function allow(name: string): boolean {
-    if (layer === 'client' && name === 'react') return true
-    if (layer === 'server' && name === '@atom/server') return true
-    if (!/^(?:\.\/|\.\.\/shared\/)[a-zA-Z0-9_/-]+\.(?:ts|tsx|css)$/.test(name)) return false
+  function inspect(name: string, offset: number): void {
+    if (layer === 'client' && mode !== 'js' && name === 'react') return
+    if (mode !== 'full' && layer === 'client' && browserPackage(name) && !sensitive(name)) {
+      imports?.add(name)
+      if (imports && imports.size > dependencyLimit) reject(offset, 'DEPENDENCY_LIMIT', name)
+      return
+    }
+    if (mode === 'full' && layer === 'server' && name === '@atom/server') return
+    if (
+      /^(?:@[\w-]+\/)?[\w-]+(?:[./][\w-]+)*$/.test(name) &&
+      !isBuiltin(name) &&
+      !name.startsWith('@atom/')
+    )
+      reject(offset, 'PACKAGE', name)
     const target = posix.join(posix.dirname(path), name)
-    return paths.has(target) && (target.startsWith(layer + '/') || target.startsWith('shared/'))
+    const local = /^(?:\.\/|\.\.\/)+(?:[\w-]+\/)*[\w-]+(?:\.\w+)?$/.test(name)
+    if (
+      !local ||
+      !(target.startsWith(layer + '/') || (mode !== 'js' && target.startsWith('shared/')))
+    )
+      reject(offset, 'FORBIDDEN_IMPORT')
+    if (!posix.extname(name)) reject(offset, 'EXTENSION', name)
+    if (mode === 'full' && !/^(?:\.\/|\.\.\/shared\/)[a-zA-Z0-9_/-]+\.(?:ts|tsx|css)$/.test(name))
+      reject(offset, 'FORBIDDEN_IMPORT')
+    if (!paths.has(target)) reject(offset, 'MISSING_FILE', name)
   }
   function visit(node: ts.Node): void {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
       const spec = node.moduleSpecifier
-      if (spec) ensure(ts.isStringLiteral(spec) && allow(spec.text), 'IMPORT_DENIED')
+      if (spec) {
+        if (!ts.isStringLiteral(spec)) reject(spec.getStart(ast), 'FORBIDDEN_IMPORT')
+        else inspect(spec.text, spec.getStart(ast))
+      }
     }
-    ensure(
-      !ts.isImportEqualsDeclaration(node) &&
-        !ts.isImportTypeNode(node) &&
-        !ts.isMetaProperty(node) &&
-        node.kind !== ts.SyntaxKind.ImportKeyword &&
-        !(ts.isIdentifier(node) && node.text === 'require'),
-      'IMPORT_DENIED',
+    if (
+      ts.isImportEqualsDeclaration(node) ||
+      ts.isImportTypeNode(node) ||
+      ts.isMetaProperty(node) ||
+      node.kind === ts.SyntaxKind.ImportKeyword ||
+      (ts.isIdentifier(node) && node.text === 'require')
     )
+      reject(node.getStart(ast), 'FORBIDDEN_IMPORT')
     ts.forEachChild(node, visit)
   }
   visit(ast)
@@ -103,7 +139,7 @@ export function candidate(input: unknown): Candidate {
     'MISSING_ENTRY',
   )
   files.sort((a, b) => (a.path < b.path ? -1 : 1))
-  for (const file of files) imports(file, paths)
+  for (const file of files) checkImports(file, paths, 'full')
   const inputHash = digest(JSON.stringify([templateSpec, files]))
   return Object.freeze({ files: Object.freeze(files), inputHash })
 }

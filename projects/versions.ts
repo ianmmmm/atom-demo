@@ -301,7 +301,7 @@ export class Versions {
     const browser =
       backend === 'browser'
         ? await this.locked(owner, project, (c) =>
-            frontendAsset(c, project, draft.profile, draft.candidate),
+            frontendAsset(c, project, draft.profile, draft.candidate, draft.evidence.npmLock),
           )
         : undefined
     const dynamic =

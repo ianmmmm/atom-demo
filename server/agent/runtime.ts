@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { ImportFault, type ImportIssue } from '../execution/import-issue.ts'
 import { debugInput, debugOutput, type DebugTurn } from './debug.ts'
 import { SHELL_VERSION } from '../../shared/contracts.ts'
 import { buildRequest, maxOutput, type Input, type Options } from './context.ts'
@@ -29,6 +30,9 @@ type Event = {
   phase: Phase
   elapsedMs: number
   tool?: string
+  failureCode?: string
+  importIssue?: ImportIssue
+  repairRequested?: boolean
   shape?: ReturnType<typeof responseShape>
   issue?: string
   correction?: boolean
@@ -108,7 +112,8 @@ export class Run {
   private settleCharge?: ReturnType<Budget['reserve']>
   private consecutive = 0
   private corrected = false
-  private correction?: { issue: string; instruction: string }
+  private correction?: { issue: string; instruction: string; diagnostic?: ImportIssue }
+  private retriedImport = false
   private history: unknown[] = []
   private seen = new Set<string>()
   private responses = new Set<string>()
@@ -212,15 +217,29 @@ export class Run {
     ) {
       const events = this.events
         .filter((e) => e.shape || e.issue || e.tool)
-        .map(({ turn, elapsedMs, shape, issue, correction, tool, usage }) => ({
-          turn,
-          elapsedMs,
-          shape,
-          issue,
-          correction,
-          tool,
-          usage,
-        }))
+        .map(
+          ({
+            turn,
+            elapsedMs,
+            shape,
+            issue,
+            correction,
+            tool,
+            usage,
+            failureCode,
+            importIssue,
+          }) => ({
+            turn,
+            elapsedMs,
+            shape,
+            issue,
+            correction,
+            tool,
+            failureCode,
+            importRule: importIssue?.kind,
+            usage,
+          }),
+        )
       console.warn(
         'Atom · Run',
         JSON.stringify({
@@ -270,9 +289,11 @@ export class Run {
       ...this.outcome,
     }
   }
-  /** Each decision consumes a turn, including a single optional correction. Never retry transport errors. */
+  /** Both format correction and import repair consume a turn. Never retry transport errors. */
   async start(): Promise<void> {
     if (this.phase !== 'ready' || !this.active()) return
+    let pendingTool: string | undefined
+    let canRewrite = false
     try {
       const project = this.project
       if (project && this.turns === 0) {
@@ -357,12 +378,17 @@ export class Run {
       this.seen.add(call.call_id)
       if (!this.active()) return
       this.enter('executing')
-      if (project) this.controller = new AbortController()
+      if (project) {
+        this.controller = new AbortController()
+        pendingTool = call.name
+        canRewrite = left >= 4 && state.writesLeft > 0
+      }
       const effect = project
         ? await project.dispatch(call, state.finishOnly, this.controller!.signal)
         : this.tools!.dispatch(call, state.finishOnly)
       if (!this.active()) return
       this.controller = undefined
+      pendingTool = undefined
       this.log({
         tool: call.name,
         call: digest(call.call_id),
@@ -393,6 +419,29 @@ export class Run {
     } catch (error) {
       if (!this.active()) return
       const detail = error instanceof Fault ? error.code : 'UNKNOWN'
+      const importIssue = error instanceof ImportFault ? error.diagnostic : undefined
+      const repairRequested =
+        pendingTool === 'write_files' &&
+        canRewrite &&
+        !this.retriedImport &&
+        !!importIssue &&
+        importIssue.kind !== 'FORBIDDEN_IMPORT'
+      if (pendingTool)
+        this.log({ tool: pendingTool, failureCode: detail, importIssue, repairRequested })
+      if (repairRequested) {
+        // No mutation occurred. Return only bounded diagnostics, never replay the rejected source as context.
+        this.retriedImport = true
+        this.controller = undefined
+        this.correction = {
+          issue: detail,
+          diagnostic: importIssue,
+          instruction:
+            '上次 write_files 整批被拒绝，ref 未变化。按诊断重新提交完整变更。移除不支持的依赖或 CSS 资源，使用当前环境内的实现。本地引用须包含扩展名并指向已提交文件。保留用户目标，随后重新检查再交付。',
+        }
+        this.enter('ready')
+        queueMicrotask(() => void this.start())
+        return
+      }
       if (error instanceof PolicyFault) {
         this.blocked = { rule: error.rule, line: error.line, column: error.column }
         const last = this.trace?.at(-1)

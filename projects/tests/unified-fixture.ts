@@ -11,6 +11,7 @@ import { create, database, fakeEnv } from './wire.ts'
 import { Dynamic } from '../dynamic.ts'
 import { Background, browserId } from '../background.ts'
 import { ProjectService } from '../service.ts'
+import type { Input } from '../../server/agent/context.ts'
 
 const contract = {
   defaults: { name: '' },
@@ -40,6 +41,9 @@ export const auth = 'Bearer fixture-only'
 export async function unifiedFixture(
   options: {
     publicGeneration?: boolean
+    browserSource?: string
+    browserManifest?: { initial: string; repair: string; upgrade?: string }
+    rejectedWrites?: number
     managed?: 'direct' | 'repair'
     repair?: boolean
     correction?: boolean
@@ -49,7 +53,14 @@ export async function unifiedFixture(
   const { db, store } = await database(options.publicGeneration ? 'production' : 'unified')
   const token = await store.session(),
     owner = digest(token)
-  const requests: { allowed: Profile[]; instructions: string }[] = []
+  const requests: {
+    allowed: Profile[]
+    instructions: string
+    input: Input
+    baseVersions?: Record<string, string>
+    check?: { diagnostic?: string; resolved?: Record<string, string> }
+  }[] = []
+  let rejections = options.rejectedWrites ?? 0
   const calls: string[] = [],
     builds: string[] = []
   const reviewer = new Dynamic(
@@ -122,7 +133,15 @@ export async function unifiedFixture(
     const request = JSON.parse(body)
     const state = JSON.parse(request.input[0].content)
     const allowed: Profile[] = state.allowedProfiles
-    requests.push({ allowed, instructions: request.instructions })
+    requests.push({
+      allowed,
+      baseVersions: state.baseVersions,
+      instructions: request.instructions,
+      input: JSON.parse(request.input[1].content),
+      ...(state.staticPassed && request.input.at(-1)?.output
+        ? { check: JSON.parse(request.input.at(-1).output) }
+        : {}),
+    })
     const profile: Profile =
       state.profile ??
       options.choose?.(allowed) ??
@@ -133,6 +152,25 @@ export async function unifiedFixture(
           : allowed[0]!)
     const full = profile === fullStack
     calls.push(full ? 'fullstack' : 'browser')
+    if (state.profile === 'react-ts-v1' && !state.ref && rejections > 0) {
+      rejections--
+      return Response.json(
+        response(
+          'write_files',
+          {
+            baseRef: null,
+            changes: [
+              {
+                op: 'put',
+                path: 'client/App.tsx',
+                source: "// rejected-canary\nimport {Snowflake} from 'lucide-react/icons'",
+              },
+            ],
+          },
+          calls.length,
+        ),
+      )
+    }
     if (full && options.correction && calls.length === 1)
       return Response.json({ ...response('finish', {}, 1), output: [] })
     const builtin = options.managed && full
@@ -156,20 +194,33 @@ export async function unifiedFixture(
         : [
             {
               path: 'client/App.tsx',
-              source: 'export default function App(){return <p>Browser fixture</p>}',
+              source:
+                options.browserSource ??
+                'export default function App(){return <p>Browser fixture</p>}',
             },
           ]
+    const upgrade =
+      !full &&
+      state.ref &&
+      options.browserManifest?.upgrade &&
+      requests.at(-1)?.input.goal === '升级 clsx'
     const plan = create(
       profile,
-      builtin &&
-        options.managed === 'repair' &&
-        state.ref &&
-        !state.buildPassed &&
-        state.staticPassed
-        ? [files[2]!]
-        : state.profile && state.ref
-          ? [{ path: source[0]!.path, source: source[0]!.source + '\n'.repeat(calls.length) }]
-          : source,
+      upgrade
+        ? [{ path: 'package.json', source: options.browserManifest!.upgrade! }]
+        : !full && options.browserManifest && !state.ref
+          ? [...source, { path: 'package.json', source: options.browserManifest.initial }]
+          : !full && options.browserManifest && state.staticPassed && !state.buildPassed
+            ? [{ path: 'package.json', source: options.browserManifest.repair }]
+            : builtin &&
+                options.managed === 'repair' &&
+                state.ref &&
+                !state.buildPassed &&
+                state.staticPassed
+              ? [files[2]!]
+              : state.profile && state.ref
+                ? [{ path: source[0]!.path, source: source[0]!.source + '\n'.repeat(calls.length) }]
+                : source,
     )
     const index = !state.profile
       ? 0
