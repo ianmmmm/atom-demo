@@ -7,7 +7,7 @@ import { digest } from '../server/agent/guard.ts'
 import { hostedAgent } from '../server/cloud.ts'
 import { response } from '../tests/agent-fixture.ts'
 import { create, fakeEnv } from './tests/wire.ts'
-import { chromium } from 'playwright-core'
+import { chromium, type Page } from 'playwright-core'
 import {
   database,
   offlineService,
@@ -312,6 +312,7 @@ test('B3-04 • leave while a synthetic model is pending, reopen React preview a
   await page.getByLabel('应用需求').fill('使用 React 做一个计数器')
   await button('发送').click()
   await page.getByText(/正在请求模型/).waitFor()
+  assert.equal(await page.getByText(/可以离开|稍后从最近项目/).count(), 0)
   await page.getByText('我的项目').click()
   await page.getByText('后台生成中').waitFor()
   await page.reload()
@@ -331,8 +332,26 @@ test('B3-04 • leave while a synthetic model is pending, reopen React preview a
   assert.deepEqual(errors, [])
 })
 
+/** Check the unified composer before the first submission and when returning from a project. */
+async function checkHome(page: Page) {
+  await page.getByLabel('应用需求').waitFor()
+  assert.equal(await page.getByRole('group', { name: '项目运行方式' }).count(), 0)
+  assert.equal(await page.getByRole('button', { name: /^(智能选择|纯前端|全栈)/ }).count(), 0)
+  assert.doesNotMatch(
+    await page.locator('main').innerText(),
+    /智能选择|可以离开|技术栈|自定义后端|需人工审核|内置接口支持|预览内状态/,
+  )
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  if (process.env.B1_CAPTURE === '1') {
+    const width = page.viewportSize()?.width
+    const recent = await page.getByRole('heading', { name: '最近项目' }).count()
+    await page.screenshot({ path: `build/home-${width}-${recent}.png` })
+  }
+}
+
 test('B3-05-01 • a single workspace handles both runtimes, trial isolation, version recovery and reopen', async (t) => {
-  const { db, store, token, owner, calls, builds, worker, service } = await unifiedFixture()
+  const { db, store, token, owner, calls, builds, worker, service, requests } =
+    await unifiedFixture()
   const { page, button, errors, host, posts } = await workbench(t, service)
   t.after(async () => db.close())
   worker.start()
@@ -348,19 +367,20 @@ test('B3-05-01 • a single workspace handles both runtimes, trial isolation, ve
     },
   ])
   await page.goto(url)
-  await page.getByRole('button', { name: /^全栈/ }).click()
+  await checkHome(page)
   await page.getByLabel('应用需求').fill('做一个云端库存台账')
   await button('发送').click()
   const pending = page.getByText(/等待操作员审核源码/)
   await pending.waitFor()
+  assert.deepEqual(requests[0]!.allowed, ['static-js-v1', 'react-ts-v1', 'atom-react-node-v1'])
   const project = page.url().split('#')[1]!
   assert.equal(builds.length, 0)
   await page.reload()
   await pending.waitFor()
   await page.getByText('我的项目').click()
   await page.getByText('待审核').waitFor()
-  await page.getByRole('button', { name: /^纯前端/ }).click()
-  await page.getByLabel('应用需求').fill('做一个 React 展示页')
+  await checkHome(page)
+  await page.getByLabel('应用需求').fill('用 React 做一个纯前端展示页')
   await button('发送').click()
   const frame = page.frameLocator('iframe')
   await frame.getByText('Browser fixture').waitFor()
@@ -422,16 +442,14 @@ test('B3-05-02 • automatic selection on mobile, preview JS, then reopen pendin
   ])
   await page.setViewportSize({ width: 375, height: 790 })
   await page.goto(url)
-  const auto = page.getByRole('button', { name: /^智能选择/ })
-  assert.equal(await auto.getAttribute('aria-pressed'), 'true')
-  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await checkHome(page)
   await page.getByLabel('应用需求').fill('用原生 JS 做一个简单页面')
   await button('发送').click()
   await button('应用').click()
   await page.frameLocator('iframe').getByText('JS fixture').waitFor()
   assert.deepEqual(requests[0]!.allowed, ['static-js-v1'])
   await page.getByText('我的项目').click()
-  assert.equal(await auto.getAttribute('aria-pressed'), 'true')
+  await checkHome(page)
   await page.getByLabel('应用需求').fill('做一本清单，数据必须保存在云端')
   await button('发送').click()
   const review = page.getByText(/等待操作员审核源码/)
