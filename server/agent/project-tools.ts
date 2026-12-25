@@ -119,7 +119,7 @@ const registry = [
   ),
   tool(
     'finish',
-    'draft 仅填 ref。其余 ref 为空。clarify 用 missing_behavior，unsupported 用 stack 或 scope，二者提供简短纯文本 message。stopped 用 budget、cannot_repair 或 other，message 为空。',
+    '申请 draft 时原样使用当前状态中的 draftArgs，reason 和 message 必须为 null。其他 outcome 的 ref 必须为 null。clarify 用 missing_behavior，unsupported 用 stack 或 scope，二者提供简短纯文本 message。stopped 用 budget、cannot_repair 或 other，message 为 null。',
     {
       outcome: enumeration('draft', 'clarify', 'unsupported', 'stopped'),
       ref: nil(str),
@@ -289,6 +289,7 @@ export class ProjectTools {
     const draft = this.draft
     const ref = draft?.ref ?? null
     const writesLeft = 2 - (draft?.writes ?? 0)
+    const ready = !!draft?.writes && this.checked?.ok && (!this.build || this.evidence?.ok)
     return {
       remaining,
       finishOnly: remaining === 1,
@@ -303,13 +304,8 @@ export class ProjectTools {
       ...(draft?.dependencies.length ? { dependencies: draft.dependencies } : {}),
       staticPassed: this.checked?.ok ?? false,
       ...(this.build ? { buildPassed: this.evidence?.ok ?? false } : {}),
-      minKeep: !draft?.writes
-        ? null
-        : this.checked?.ok && (!this.build || this.evidence?.ok)
-          ? 1
-          : this.checked
-            ? null
-            : 2,
+      ...(ready ? { draftArgs: { outcome: 'draft', ref, reason: null, message: null } } : {}),
+      minKeep: !draft?.writes ? null : ready ? 1 : this.checked ? null : 2,
       minReplace: writesLeft ? (draft ? 3 : 4) : null,
     }
   }

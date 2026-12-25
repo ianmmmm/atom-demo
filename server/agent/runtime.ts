@@ -294,6 +294,7 @@ export class Run {
     if (this.phase !== 'ready' || !this.active()) return
     let pendingTool: string | undefined
     let canRewrite = false
+    let canCorrectFinish = false
     try {
       const project = this.project
       if (project && this.turns === 0) {
@@ -310,6 +311,7 @@ export class Run {
       )
       if (left <= 0) return this.end({ reason: 'exhausted' })
       const state = project?.state(left) ?? this.tools!.state(left)
+      if (this.correction?.issue === 'FINISH') state.finishOnly = true
       const outputLimit = this.engine.interactive && !state.finishOnly ? 16384 : maxOutput
       const { body, cost, removed } = buildRequest(
         this.engine.model.model,
@@ -382,6 +384,8 @@ export class Run {
         this.controller = new AbortController()
         pendingTool = call.name
         canRewrite = left >= 4 && state.writesLeft > 0
+        canCorrectFinish =
+          left > 1 && state.minKeep === 1 && !!this.engine.interactive && !this.corrected
       }
       const effect = project
         ? await project.dispatch(call, state.finishOnly, this.controller!.signal)
@@ -419,6 +423,20 @@ export class Run {
     } catch (error) {
       if (!this.active()) return
       const detail = error instanceof Fault ? error.code : 'UNKNOWN'
+      // A checked revision can request a single corrected finish, never another write or build.
+      if (pendingTool === 'finish' && detail === 'FINISH' && canCorrectFinish) {
+        this.log({ tool: pendingTool, failureCode: detail, issue: detail, correction: true })
+        this.controller = undefined
+        this.corrected = true
+        this.correction = {
+          issue: detail,
+          instruction:
+            '结束参数不符合契约。只能调用 finish。若当前稿已满足目标，原样使用 draftArgs，否则用 stopped 结束。',
+        }
+        this.enter('ready')
+        queueMicrotask(() => void this.start())
+        return
+      }
       const importIssue = error instanceof ImportFault ? error.diagnostic : undefined
       const repairRequested =
         pendingTool === 'write_files' &&

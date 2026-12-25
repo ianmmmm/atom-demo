@@ -352,6 +352,38 @@ test('B1 • context overflow and cancellation discard pending snapshots', async
   assert.equal(cancelled.run.projectDraft, undefined)
 })
 
+test('M3 • one finish correction is restricted to the checked draft or a stop', async () => {
+  const invalid: Step = (s) => [
+    'finish',
+    { outcome: 'draft', ref: s.ref, reason: null, message: 'done' },
+  ]
+  const prefix = [select(js), write(put(main, 'document.body.textContent="Hi"')), check, invalid]
+  const retry = (last: Step) =>
+    harness([...prefix, last], { goal }, undefined, { interactive: true })
+  const success = retry(finish)
+  assert.equal((await success.done()).reason, 'draft_requested')
+  const state = JSON.parse(JSON.parse(success.requests[4]!).input[0].content)
+  assert.equal(state.correction.issue, 'FINISH')
+  assert.equal(state.finishOnly, true)
+  assert.deepEqual(state.draftArgs, {
+    outcome: 'draft',
+    ref: state.ref,
+    reason: null,
+    message: null,
+  })
+  const repeated = retry(invalid)
+  assert.equal((await repeated.done()).detail, 'FINISH')
+  assert.equal(repeated.requests.length, 5)
+  const rewrite = retry(write(put(main, 'throw Error()')))
+  assert.equal((await rewrite.done()).detail, 'DENIED')
+  assert.equal(rewrite.run.projectDraft, undefined)
+  const unchecked = harness([prefix[0]!, prefix[1]!, invalid], { goal }, undefined, {
+    interactive: true,
+  })
+  assert.equal((await unchecked.done()).detail, 'FINISH')
+  assert.equal(unchecked.requests.length, 3)
+})
+
 test('M3 • missing entry reports the required path and permits one complete replacement', async () => {
   const partial = write(put('client/style.css', '/* rejected-batch */'))
   for (const [profile, entry, source] of [

@@ -76,6 +76,7 @@ const failures: Record<string, string> = {
   CREDENTIAL: '检测到疑似凭据，已阻止提交。',
   IMPORT_DENIED: '文件引用检查未通过，请查看执行摘要。',
   MISSING_ENTRY: '生成的代码缺少必需的入口文件，请重新尝试。',
+  FINISH: '模型提交的结束参数不符合要求。',
   expired: '任务超时，请拆分需求后再试。',
   no_progress: '连续操作没有进展，任务已停止。',
 }
@@ -174,6 +175,9 @@ function Message({
                         (failures[step.code] ?? step.code)
                       )}
                       {step.repairRequested && <div>本次未写入，已请求模型修复</div>}
+                      {correction?.issue === 'FINISH' && (
+                        <div>已保留检查结果，请求模型纠正提交参数</div>
+                      )}
                     </div>
                   )}
                 </li>
